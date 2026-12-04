@@ -474,8 +474,8 @@ public sealed class QlzPlugin : Plugin<Config>
         state.HolderName = player.Nickname;
         player.EnableEffect<CustomPlayerEffects.Scp1853>(3, duration, false);
         player.EnableEffect<CustomPlayerEffects.Scp207>(3, duration, false);
-        // The Jiahao plugin's music skill (with its spin) replaces the drink's own track when lent.
-        if (!JiahaoAbilities.TryGrant(player, Config!.JiahaoAbilitiesDuration))
+        // The Jiahao plugin's music skill (with its spin) replaces the drink's own track when it plays.
+        if (!JiahaoAbilities.TryGrantPlaying(player, Config!.JiahaoAbilitiesDuration))
             state.Music = JiahaoAudio.Start(player, MusicPath, Config.JiahaoMusicRadius, Config.JiahaoMusicVolume);
         GlobalNotice("<color=#FFD700><b>那个男人？</b></color>\n<color=#D8C8F0>难道又重出江湖了吗</color>", 5f);
     }

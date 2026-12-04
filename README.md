@@ -28,7 +28,7 @@ With defaults, Jiahao possession occurs on 0.024% of machine draws (about one in
 
 Normal SCP-207 follows the server's native-item policies, including modifications from server-wide plugins that block its health drain.
 
-The native SCP-1853/207 conflict is suppressed only while Jiahao is active, preserving pre-existing poison. Custom drinks occupy one plugin buff slot; another custom drink replaces it. Normal SCP-207 is owned by the game and can coexist with custom effects. `buff clear` removes custom effects, preserving the native SCP-207 state captured before a custom effect modified it. Custom modifiers, AHP, music and HUD entries are cleaned up on expiry, replacement, death, role change, disconnect, round reset and unload.
+The native SCP-1853/207 conflict is suppressed only while Jiahao is active, preserving pre-existing poison. Custom drinks occupy one plugin buff slot; another custom drink replaces it. Normal SCP-207 is owned by the game and can coexist with custom effects. `buff clear` removes custom effects (not the lent Jiahao abilities, which keep their own deadline; `jiahao clear` ends them), preserving the native SCP-207 state captured before a custom effect modified it. Custom modifiers, AHP, music and HUD entries are cleaned up on expiry, replacement, death, role change, disconnect, round reset and unload.
 
 ## Configuration
 
