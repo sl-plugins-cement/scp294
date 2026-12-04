@@ -10,21 +10,21 @@ The embedded track uses 16 kb/s mono Opus in 60 ms packets (2,000 audio payload 
 
 ## Drinks
 
-All nine drop percentages are configurable. Defaults allocate 75% to normal SCP-207 and 3% to Sunshine, 10% to Ahead and 12% to the rarer high-risk drinks.
+All nine drop percentages are configurable. Defaults give each drink except Sunshine an equal 12.5%; Sunshine is disabled at 0%.
 
 | Drink | Default chance | Default effect |
 | --- | ---: | --- |
-| Normal SCP-207 (`scp207`) | 75% | A normal native bottle: native drinking animation and cancellation, 30 HP healing, unlimited stamina, speed, stacking up to four and health drain. No plugin duration or buff slot. |
-| Sunshine (`sunshine`) | 3% | A tracked ReinforcementsSystem drink, available in ordinary rounds too: 70% grants healing, stamina, AHP and sun resistance; 30% converts the drinker into hungry flesh, subject to the population cap. |
-| Ahead (`ahead`) | 10% | +20% movement speed and +5% firearm damage for 90 seconds; then 30 seconds of 20% slowness and 80% of original maximum HP. Restores maximum HP without healing. |
-| QiaoLeZi (`qlz`) | 2.4% | 50% chance of +100% movement speed for 120 seconds; otherwise native cardiac arrest for 6 seconds. Native supported medicine can treat it. |
-| 67 (`67`) | 3.6% | 67 HP and maximum HP, 67 non-decaying AHP, 67 Hume shield and 67-round firearm magazines for 67 seconds. Revolvers use a virtual 67-shot magazine with native six-chamber UI; energy weapons retain native capacity. Reloading refills 67 rounds. |
-| Vodka (`vodka`) | 3.6% | Scale `(1.15, 0.8, 1.15)`, 200 HP, 150 non-decaying AHP, 10% slowness and 7.5% damage reduction for 120 seconds. |
-| Compound V (`v`) | 1.2% | +255% movement speed for 10 seconds; then 30 seconds of native Burned, 50% slowness and Concussed. |
-| Meteor (`meteor`) | 0.96% | Three native SCP-207 stacks and +150% movement speed. Stopping for over one second or reaching 20 seconds triggers a native HE explosion and kills the holder. Blocks item switching, dropping and use. |
-| Jiahao (`jiahao`) | 0.24% | 10% success, otherwise immediate death. Success gives 90 seconds of native SCP-1853 intensity 3, three SCP-207 stacks and at most one point of firearm/SCP damage per attack, with broadcast and music. With the [Jiahao](../jiahao/README.md) plugin installed, success also lends its three ability keys and SCP strike passive for 180 seconds and starts its music skill, which spins the drinker for other players; that music replaces the drink's own track. Environmental damage and native health drain apply. |
+| Normal SCP-207 (`scp207`) | 12.5% | A normal native bottle: native drinking animation and cancellation, 30 HP healing, unlimited stamina, speed, stacking up to four and health drain. No plugin duration or buff slot. |
+| Sunshine (`sunshine`) | 0% | A tracked ReinforcementsSystem drink, available in ordinary rounds too: 70% grants healing, stamina, AHP and sun resistance; 30% converts the drinker into hungry flesh, subject to the population cap. |
+| Ahead (`ahead`) | 12.5% | +20% movement speed and +5% firearm damage for 120 seconds; then 60 seconds of 20% slowness and 80% of original maximum HP. Restores maximum HP without healing. |
+| QiaoLeZi (`qlz`) | 12.5% | 50% chance of +100% movement speed for 120 seconds; otherwise native cardiac arrest for 6 seconds. Native supported medicine can treat it. |
+| 67 (`67`) | 12.5% | 67 HP and maximum HP, 67 non-decaying AHP, 67 Hume shield and 67-round firearm magazines for 67 seconds. Revolvers use a virtual 67-shot magazine with native six-chamber UI; energy weapons retain native capacity. Reloading refills 67 rounds. |
+| Vodka (`vodka`) | 12.5% | Scale `(1.15, 0.8, 1.15)`, 200 HP, 150 non-decaying AHP, 10% slowness and 7.5% damage reduction for 240 seconds. |
+| Compound V (`v`) | 12.5% | +255% movement speed for 15 seconds; then 30 seconds of native Burned, 50% slowness and Concussed. |
+| Meteor (`meteor`) | 12.5% | Three native SCP-207 stacks and +150% movement speed. Stopping for over 0.1 seconds or reaching 20 seconds triggers a native HE explosion and kills the holder. Blocks item switching, dropping and use. |
+| Jiahao (`jiahao`) | 12.5% | 10% success, otherwise immediate death. Success gives 180 seconds of native SCP-1853 intensity 3, three SCP-207 stacks and at most one point of firearm/SCP damage per attack, with broadcast and music. With the [Jiahao](../jiahao/README.md) plugin installed, success also lends its three ability keys and SCP strike passive for 180 seconds and starts its music skill, which spins the drinker for other players; that music replaces the drink's own track. Environmental damage and native health drain apply. |
 
-With defaults, Jiahao possession occurs on 0.024% of machine draws (about one in 4,167); its failed branch occurs on 0.216%. QiaoLeZi's speed branch occurs on 1.2%. Draws are independent, without a pity counter. Admin grants bypass the lottery.
+With defaults, Jiahao possession occurs on 1.25% of machine draws (one in 80); its failed branch occurs on 11.25%. QiaoLeZi's speed branch occurs on 6.25%. Draws are independent, without a pity counter. Admin grants bypass the lottery.
 
 Normal SCP-207 follows the server's native-item policies, including modifications from server-wide plugins that block its health drain.
 
@@ -38,12 +38,12 @@ Placement is configurable:
 
 ```yaml
 machine_position:
-  x: 58
+  x: 63
   y: 292
-  z: -43
+  z: -51
 machine_rotation:
   x: 0
-  y: 0
+  y: 180
   z: 0
 machine_scale: 10
 ```
@@ -54,21 +54,21 @@ ReinforcementsSystem squads can be barred from the machine. Each entry maps a fo
 
 ```yaml
 blocked_reinforcement_forces:
-  tau9: "<color=#2AA6FF><b>认知/现实屏蔽生效</b></color>\n<color=#EAF6FF>你的抗模因植入与现实锚定装置屏蔽了 SCP-294 的异常效应，饮料机对你毫无反应。</color>"
+  tau9: "<color=#2AA6FF><b>认知/现实屏蔽生效</b></color>\n<color=#EAF6FF>你的模因植入与现实锚定装置屏蔽了 SCP-294 的异常效应，饮料机对你毫无反应 嘻嘻~</color>"
 ```
 
 Drop chances use percentage values, including up to two decimal places. All nine must total **100**. Set a drink to **0** to disable it. Invalid values or totals produce a warning and use the shipped default distribution until the next load; they are not normalized.
 
 ```yaml
-scp207_chance_percent: 75
-sunshine_chance_percent: 3
-ahead_chance_percent: 10
-qiao_le_zi_chance_percent: 2.4
-sixty_seven_chance_percent: 3.6
-vodka_chance_percent: 3.6
-compound_v_chance_percent: 1.2
-meteor_chance_percent: 0.96
-jiahao_chance_percent: 0.24
+scp207_chance_percent: 12.5
+sunshine_chance_percent: 0
+ahead_chance_percent: 12.5
+qiao_le_zi_chance_percent: 12.5
+sixty_seven_chance_percent: 12.5
+vodka_chance_percent: 12.5
+compound_v_chance_percent: 12.5
+meteor_chance_percent: 12.5
+jiahao_chance_percent: 12.5
 qiao_le_zi_cardiac_chance_percent: 50
 jiahao_success_chance_percent: 10
 ```
