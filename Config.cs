@@ -10,10 +10,10 @@ public sealed class Config
     public bool IsEnabled { get; set; } = true;
 
     [Description("SCP-294 饮料机坐标，生成时贴合下方地面。")]
-    public Vector3 MachinePosition { get; set; } = new Vector3(58f, 292f, -43f);
+    public Vector3 MachinePosition { get; set; } = new Vector3(63f, 292f, -51f);
 
     [Description("SCP-294 饮料机的旋转，正面朝局部负 Z。")]
-    public Vector3 MachineRotation { get; set; } = Vector3.zero;
+    public Vector3 MachineRotation { get; set; } = new Vector3(0f, 180f, 0f);
 
     [Description("SCP-294 模型大小，10 为默认约 2.2 米高，按比例缩放。")]
     public float MachineScale { get; set; } = 10f;
@@ -30,7 +30,7 @@ public sealed class Config
     [Description("ReinforcementsSystem force ids that may not use the machine, mapped to the refusal hint shown to them.")]
     public Dictionary<string, string> BlockedReinforcementForces { get; set; } = new()
     {
-        ["tau9"] = "<color=#2AA6FF><b>认知/现实屏蔽生效</b></color>\n<color=#EAF6FF>你的抗模因植入与现实锚定装置屏蔽了 SCP-294 的异常效应，饮料机对你毫无反应。</color>",
+        ["tau9"] = "<color=#2AA6FF><b>认知/现实屏蔽生效</b></color>\n<color=#EAF6FF>你的模因植入与现实锚定装置屏蔽了 SCP-294 的异常效应，饮料机对你毫无反应 嘻嘻~</color>",
     };
 
     [Description("是否在每轮开始时自动生成饮料机。")]
@@ -49,16 +49,16 @@ public sealed class Config
     public float QiaoLeZiCardiacDuration { get; set; } = 6f;
 
     [Description("Drink drop percentages: two decimal places, all nine must total 100; 0 disables a result.")]
-    public double Scp207ChancePercent { get; set; } = 75;
+    public double Scp207ChancePercent { get; set; } = 12.5;
     [Description("Sunshine share of the regular nine-drink lottery. If ReinforcementsSystem is unavailable or Daybreak is disabled, dispense native SCP-207 instead.")]
-    public double SunshineChancePercent { get; set; } = 3;
-    public double AheadChancePercent { get; set; } = 10;
-    public double QiaoLeZiChancePercent { get; set; } = 2.4;
-    public double SixtySevenChancePercent { get; set; } = 3.6;
-    public double VodkaChancePercent { get; set; } = 3.6;
-    public double CompoundVChancePercent { get; set; } = 1.2;
-    public double MeteorChancePercent { get; set; } = 0.96;
-    public double JiahaoChancePercent { get; set; } = 0.24;
+    public double SunshineChancePercent { get; set; } = 0;
+    public double AheadChancePercent { get; set; } = 12.5;
+    public double QiaoLeZiChancePercent { get; set; } = 12.5;
+    public double SixtySevenChancePercent { get; set; } = 12.5;
+    public double VodkaChancePercent { get; set; } = 12.5;
+    public double CompoundVChancePercent { get; set; } = 12.5;
+    public double MeteorChancePercent { get; set; } = 12.5;
+    public double JiahaoChancePercent { get; set; } = 12.5;
 
     [Description("QiaoLeZi's cardiac-arrest probability after that drink is selected, 0-100 percent.")]
     public float QiaoLeZiCardiacChancePercent { get; set; } = 50;
@@ -85,16 +85,16 @@ public sealed class Config
     public float SixtySevenDuration { get; set; } = 67f;
 
     [Description("遥遥领先主效果持续时间。")]
-    public float AheadDuration { get; set; } = 90f;
+    public float AheadDuration { get; set; } = 120f;
 
     [Description("遥遥领先主效果结束后的反噬持续秒数。")]
-    public float AheadBacklashDuration { get; set; } = 30f;
+    public float AheadBacklashDuration { get; set; } = 60f;
 
     [Description("伏特加效果持续时间。")]
-    public float VodkaDuration { get; set; } = 120f;
+    public float VodkaDuration { get; set; } = 240f;
 
     [Description("Compound V's positive movement effect duration, in seconds.")]
-    public float CompoundVDuration { get; set; } = 10f;
+    public float CompoundVDuration { get; set; } = 15f;
 
     [Description("5号化合物的反噬持续秒数。")]
     public float CompoundVBacklashDuration { get; set; } = 30f;
@@ -106,10 +106,10 @@ public sealed class Config
     public float MeteorDuration { get; set; } = 20f;
 
     [Description("美味流星连续静止超过此秒数即自爆。")]
-    public float MeteorStillSeconds { get; set; } = 1f;
+    public float MeteorStillSeconds { get; set; } = 0.1f;
 
     [Description("嘉豪附体效果持续秒数。")]
-    public float JiahaoDuration { get; set; } = 90f;
+    public float JiahaoDuration { get; set; } = 180f;
 
     [Description("嘉豪附体成功时，借给玩家嘉豪插件三项技能与被动的秒数；0 关闭。需要安装 Jiahao 插件。")]
     public float JiahaoAbilitiesDuration { get; set; } = 180f;
