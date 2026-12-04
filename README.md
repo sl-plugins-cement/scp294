@@ -22,13 +22,13 @@ All nine drop percentages are configurable. Defaults allocate 75% to normal SCP-
 | Vodka (`vodka`) | 3.6% | Scale `(1.15, 0.8, 1.15)`, 200 HP, 150 non-decaying AHP, 10% slowness and 7.5% damage reduction for 120 seconds. |
 | Compound V (`v`) | 1.2% | +255% movement speed for 10 seconds; then 30 seconds of native Burned, 50% slowness and Concussed. |
 | Meteor (`meteor`) | 0.96% | Three native SCP-207 stacks and +150% movement speed. Stopping for over one second or reaching 20 seconds triggers a native HE explosion and kills the holder. Blocks item switching, dropping and use. |
-| Jiahao (`jiahao`) | 0.24% | 10% success, otherwise immediate death. Success gives 90 seconds of native SCP-1853 intensity 3, three SCP-207 stacks and at most one point of firearm/SCP damage per attack, with broadcast and music. Environmental damage and native health drain apply. |
+| Jiahao (`jiahao`) | 0.24% | 10% success, otherwise immediate death. Success gives 90 seconds of native SCP-1853 intensity 3, three SCP-207 stacks and at most one point of firearm/SCP damage per attack, with broadcast and music. With the [Jiahao](../jiahao/README.md) plugin installed, success also lends its three ability keys and SCP strike passive for 180 seconds and starts its music skill, which spins the drinker for other players; that music replaces the drink's own track. Environmental damage and native health drain apply. |
 
 With defaults, Jiahao possession occurs on 0.024% of machine draws (about one in 4,167); its failed branch occurs on 0.216%. QiaoLeZi's speed branch occurs on 1.2%. Draws are independent, without a pity counter. Admin grants bypass the lottery.
 
 Normal SCP-207 follows the server's native-item policies, including modifications from server-wide plugins that block its health drain.
 
-The native SCP-1853/207 conflict is suppressed only while Jiahao is active, preserving pre-existing poison. Custom drinks occupy one plugin buff slot; another custom drink replaces it. Normal SCP-207 is owned by the game and can coexist with custom effects. `buff clear` removes custom effects, preserving the native SCP-207 state captured before a custom effect modified it. Custom modifiers, AHP, music and HUD entries are cleaned up on expiry, replacement, death, role change, disconnect, round reset and unload.
+The native SCP-1853/207 conflict is suppressed only while Jiahao is active, preserving pre-existing poison. Custom drinks occupy one plugin buff slot; another custom drink replaces it. Normal SCP-207 is owned by the game and can coexist with custom effects. `buff clear` removes custom effects (not the lent Jiahao abilities, which keep their own deadline; `jiahao clear` ends them), preserving the native SCP-207 state captured before a custom effect modified it. Custom modifiers, AHP, music and HUD entries are cleaned up on expiry, replacement, death, role change, disconnect, round reset and unload.
 
 ## Configuration
 

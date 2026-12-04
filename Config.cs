@@ -111,6 +111,9 @@ public sealed class Config
     [Description("嘉豪附体效果持续秒数。")]
     public float JiahaoDuration { get; set; } = 90f;
 
+    [Description("嘉豪附体成功时，借给玩家嘉豪插件三项技能与被动的秒数；0 关闭。需要安装 Jiahao 插件。")]
+    public float JiahaoAbilitiesDuration { get; set; } = 180f;
+
     [Description("嘉豪 OGG BGM 路径。优先使用 DLL 旁的 jh.ogg，缺失时使用内嵌音乐；也可填自定义 OGG 绝对路径。")]
     public string JiahaoMusicPath { get; set; } = "jh.ogg";
 
