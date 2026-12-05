@@ -79,9 +79,9 @@ meteor_duration: 20
 # 美味流星连续静止超过此秒数即自爆。
 meteor_still_seconds: 0.1
 # 嘉豪附体效果持续秒数。
-jiahao_duration: 180
-# 嘉豪附体成功时，借给玩家嘉豪插件三项技能与被动的秒数；0 关闭。需要安装 Jiahao 插件。
-jiahao_abilities_duration: 180
+jiahao_duration: 90
+# 嘉豪附体成功时，借给玩家嘉豪插件弱化版三项技能与被动的秒数；0 关闭。需要安装 Jiahao 插件。
+jiahao_abilities_duration: 90
 # 嘉豪 OGG BGM 路径。优先使用 DLL 旁的 jh.ogg，缺失时使用内嵌音乐；也可填自定义 OGG 绝对路径。
 jiahao_music_path: jh.ogg
 # 嘉豪 BGM 的最大听觉半径，米。
