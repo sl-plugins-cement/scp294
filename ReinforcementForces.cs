@@ -35,7 +35,8 @@ internal sealed class ReinforcementForces
     public bool IsLacunaEscapeRevolver(Player player, FirearmItem firearm)
     {
         if (firearm.Type != ItemType.GunRevolver) return false;
-        Resolve();
+        // The drink checks held weapons repeatedly. Once bound, the delegate reads the live plugin instance.
+        if (needsResolve || isLacunaEscapeRevolver == null) Resolve();
         return isLacunaEscapeRevolver?.Invoke(player, firearm.Serial) == true;
     }
 
