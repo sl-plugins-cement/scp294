@@ -53,6 +53,7 @@ public sealed class QlzPlugin : Plugin<Config>
         public string HolderName = string.Empty;
         public bool Restoring;
         public bool QiaoLeZiCardiac;
+        public bool JiahaoFallbackEffects;
         public AhpProcess? Ahp;
         public bool AheadDebuffApplied;
         public int LifeId;
@@ -472,10 +473,16 @@ public sealed class QlzPlugin : Plugin<Config>
         }
         BuffState state = Capture(player, Drink.Jiahao, duration);
         state.HolderName = player.Nickname;
-        player.EnableEffect<CustomPlayerEffects.Scp1853>(3, duration, false);
-        player.EnableEffect<CustomPlayerEffects.Scp207>(3, duration, false);
-        // The Jiahao plugin's music skill (with its spin) replaces the drink's own track when it plays.
-        if (!JiahaoAbilities.TryGrantPlaying(player, Config!.JiahaoAbilitiesDuration))
+        // With the Jiahao plugin installed, the drink is a slightly weaker temporary Jiahao without extra 1853/207 stacks.
+        // Without it (or with lending disabled), fall back to mild SCP-1853/207 stacks and the drink's own track.
+        bool granted = JiahaoAbilities.TryGrant(player, Config!.JiahaoAbilitiesDuration, out bool playing);
+        if (!granted)
+        {
+            state.JiahaoFallbackEffects = true;
+            player.EnableEffect<CustomPlayerEffects.Scp1853>(1, duration, false);
+            player.EnableEffect<CustomPlayerEffects.Scp207>(1, duration, false);
+        }
+        if (!playing)
             state.Music = JiahaoAudio.Start(player, MusicPath, Config.JiahaoMusicRadius, Config.JiahaoMusicVolume);
         GlobalNotice("<color=#FFD700><b>那个男人？</b></color>\n<color=#D8C8F0>难道又重出江湖了吗</color>", 5f);
     }
@@ -558,24 +565,6 @@ public sealed class QlzPlugin : Plugin<Config>
     private void OnHurting(PlayerHurtingEventArgs ev)
     {
         if (!ev.IsAllowed) return;
-        if (buffs.TryGetValue(ev.Player.PlayerId, out BuffState victim) && victim.Drink == Drink.Jiahao &&
-            victim.EndAt > Time.realtimeSinceStartup && ev.Player.LifeId == victim.LifeId &&
-            ev.DamageHandler is StandardDamageHandler damage && damage.Damage != 0 &&
-            (damage is FirearmDamageHandler || ev.Attacker?.IsSCP == true || damage is ScpDamageHandler))
-        {
-            // This LabAPI build ignores replacement handlers and applies the original.
-            // Mutate it in place and neutralize headshot/effect multipliers before native
-            // armor processing, which can only further reduce the one-point attack.
-            damage.Hitbox = HitboxType.Body;
-            float multiplier = 1f;
-            foreach (var effect in ev.Player.ReferenceHub.playerEffectsController.AllEffects)
-                if (effect is CustomPlayerEffects.IDamageModifierEffect modifier && modifier.DamageModifierActive)
-                    multiplier *= modifier.GetDamageModifier(1f, damage, HitboxType.Body);
-            damage.Damage = multiplier > 0f ? 1f / multiplier : 0f;
-            if (ev.Attacker != null)
-                Notice(ev.Attacker, "<color=#D8C8F0>雕虫小记，不可伤</color><color=#FFD700><b>神</b></color><color=#D8C8F0>分毫</color>", 3f);
-            return;
-        }
         if (ev.Attacker == null || !buffs.TryGetValue(ev.Attacker.PlayerId, out BuffState state) || state.Drink != Drink.Ahead ||
             state.AheadDebuffApplied || state.EndAt <= Time.realtimeSinceStartup || ev.DamageHandler is not FirearmDamageHandler firearm)
             return;
@@ -584,10 +573,11 @@ public sealed class QlzPlugin : Plugin<Config>
 
     private void OnUpdatingEffect(PlayerEffectUpdatingEventArgs ev)
     {
-        if (ev.Intensity == 0 || !buffs.TryGetValue(ev.Player.PlayerId, out BuffState state) || state.Restoring || state.Drink != Drink.Jiahao ||
+        if (ev.Intensity == 0 || !buffs.TryGetValue(ev.Player.PlayerId, out BuffState state) || state.Restoring ||
+            state.Drink != Drink.Jiahao || !state.JiahaoFallbackEffects ||
             state.EndAt <= Time.realtimeSinceStartup || ev.Player.LifeId != state.LifeId) return;
-        if (ev.Effect is CustomPlayerEffects.Scp1853) ev.Intensity = 3;
-        // Native 1853 + 207 creates poison. Protect this deliberately combined drink from
+        if (ev.Effect is CustomPlayerEffects.Scp1853) ev.Intensity = 1;
+        // Native 1853 + 207 creates poison. Protect the standalone fallback drink from
         // that automatic conflict, without deleting poison the player already had.
         if (ev.Effect is CustomPlayerEffects.Poisoned) ev.IsAllowed = false;
     }
@@ -710,7 +700,7 @@ public sealed class QlzPlugin : Plugin<Config>
                 || state.Drink == Drink.CompoundV && (pair.Key is CustomPlayerEffects.MovementBoost || state.Timeline!.Backlash &&
                     (pair.Key is CustomPlayerEffects.Burned || pair.Key is CustomPlayerEffects.Slowness || pair.Key is CustomPlayerEffects.Concussed))
                 || state.Drink == Drink.Meteor && (pair.Key is CustomPlayerEffects.MovementBoost || pair.Key is CustomPlayerEffects.Scp207)
-                || state.Drink == Drink.Jiahao && (pair.Key is CustomPlayerEffects.Scp1853 || pair.Key is CustomPlayerEffects.Scp207 || pair.Key is CustomPlayerEffects.Poisoned);
+                || state.Drink == Drink.Jiahao && state.JiahaoFallbackEffects && (pair.Key is CustomPlayerEffects.Scp1853 || pair.Key is CustomPlayerEffects.Scp207 || pair.Key is CustomPlayerEffects.Poisoned);
             if (!modified) continue;
             float left = pair.Value.EndAt - Time.realtimeSinceStartup;
             pair.Key.ServerSetState(left > 0 ? pair.Value.Intensity : (byte)0, float.IsPositiveInfinity(left) ? 0f : Math.Max(0f, left));
