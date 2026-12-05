@@ -12,6 +12,7 @@ internal sealed class ReinforcementForces
     private Func<Player, string?>? getForceId;
     private Func<Player, bool>? grantSunshine;
     private Func<bool>? daybreakActive;
+    private Func<Player, ushort, bool>? isLacunaEscapeRevolver;
     private Type? resolvedType;
     private bool needsResolve = true;
 
@@ -25,11 +26,18 @@ internal sealed class ReinforcementForces
     {
         AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
         getForceId = null; grantSunshine = null; daybreakActive = null; resolvedType = null;
+        isLacunaEscapeRevolver = null;
         needsResolve = true;
     }
 
     public bool TryGrantSunshine(Player player) { Resolve(); return grantSunshine?.Invoke(player) == true; }
     public bool IsDaybreakActive() { Resolve(); return daybreakActive?.Invoke() == true; }
+    public bool IsLacunaEscapeRevolver(Player player, FirearmItem firearm)
+    {
+        if (firearm.Type != ItemType.GunRevolver) return false;
+        Resolve();
+        return isLacunaEscapeRevolver?.Invoke(player, firearm.Serial) == true;
+    }
 
     public string? GetForceId(Player player)
     {
@@ -46,6 +54,7 @@ internal sealed class ReinforcementForces
         needsResolve = false;
         resolvedType = current;
         getForceId = null; grantSunshine = null; daybreakActive = null;
+        isLacunaEscapeRevolver = null;
         if (current == null) return;
         MethodInfo? force = current.GetMethod("GetReinforcementForceId", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Player) }, null);
         if (force?.ReturnType == typeof(string)) getForceId = (Func<Player, string?>)Delegate.CreateDelegate(typeof(Func<Player, string?>), force);
@@ -53,5 +62,7 @@ internal sealed class ReinforcementForces
         if (grant?.ReturnType == typeof(bool)) grantSunshine = (Func<Player, bool>)Delegate.CreateDelegate(typeof(Func<Player, bool>), grant);
         MethodInfo? active = current.GetMethod("IsDaybreakActive", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
         if (active?.ReturnType == typeof(bool)) daybreakActive = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), active);
+        MethodInfo? revolver = current.GetMethod("IsLacunaEscapeRevolver", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Player), typeof(ushort) }, null);
+        if (revolver?.ReturnType == typeof(bool)) isLacunaEscapeRevolver = (Func<Player, ushort, bool>)Delegate.CreateDelegate(typeof(Func<Player, ushort, bool>), revolver);
     }
 }

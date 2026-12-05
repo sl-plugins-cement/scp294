@@ -499,6 +499,7 @@ public sealed class QlzPlugin : Plugin<Config>
             if (item is FirearmItem firearm)
             {
                 if (state.ModifiedWeapons.Contains(firearm.Serial)) continue;
+                if (forces.IsLacunaEscapeRevolver(player, firearm)) continue;
                 if (!WeaponAmmo67.TryFill(firearm)) continue;
                 state.ModifiedWeapons.Add(firearm.Serial);
                 if (WeaponAmmo67.UsesVirtualMagazine(firearm)) state.VirtualMagazines[firearm.Serial] = new VirtualMagazine();
@@ -510,7 +511,8 @@ public sealed class QlzPlugin : Plugin<Config>
     private void OnReloadedWeapon(PlayerReloadedWeaponEventArgs ev)
     {
         if (buffs.TryGetValue(ev.Player.PlayerId, out BuffState state) && state.Drink == Drink.SixtySeven &&
-            state.EndAt > Time.realtimeSinceStartup && ev.FirearmItem != null)
+            state.EndAt > Time.realtimeSinceStartup && ev.FirearmItem != null &&
+            !forces.IsLacunaEscapeRevolver(ev.Player, ev.FirearmItem))
         {
             // LabAPI raises ReloadedWeapon before clearing the native reload flag.
             if (WeaponAmmo67.TryFill(ev.FirearmItem, reloadCompleted: true))
