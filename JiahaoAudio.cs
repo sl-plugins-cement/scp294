@@ -2,11 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using LabApi.Features.Audio;
 using LabApi.Features.Wrappers;
 using MEC;
+using PlayerRoles;
+using PlayerRoles.PlayableScps.Scp079;
+using PlayerRoles.PlayableScps.Scp079.Cameras;
 using Qlz.Audio;
+using UnityEngine;
 using VoiceChat.Playbacks;
 using Logger = LabApi.Features.Console.Logger;
 
@@ -16,8 +22,19 @@ namespace Qlz;
 // following and cleanup all happen on Unity's main thread through native LabAPI.
 internal sealed class JiahaoAudio
 {
+    private const int TunedOpusBitrate = 48_000;
+    private const int NativeOpusBitrate = 120_000;
+    private const int OpusSetBitrateRequest = 4002;
+    private const float SpatialMarginMeters = 4f;
+
     private static readonly Dictionary<string, Task<float[]>> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<JiahaoAudio> Sessions = new();
+    private static readonly object BitrateGate = new();
+    private static bool _bitrateInit;
+    private static FieldInfo? _transmitterEncoderField;
+    private static FieldInfo? _encoderHandleField;
+    private static MethodInfo? _setEncoderSetting;
+    private static object? _bitrateRequest;
     private static CancellationTokenSource? lifetime;
     private static CoroutineHandle preloadMonitor;
     private SpeakerToy? speaker;
@@ -87,11 +104,109 @@ internal sealed class JiahaoAudio
             speaker.Volume = float.IsNaN(volume) || float.IsInfinity(volume) ? 1f : Math.Max(0f, Math.Min(2f, volume));
             speaker.MaxDistance = float.IsNaN(radius) || float.IsInfinity(radius) ? 5f : Math.Max(0.1f, radius);
             speaker.MinDistance = Math.Min(1f, speaker.MaxDistance);
+            // Gate spatial packets to players whose audio camera is near the speaker instead of SendToAuthenticated().
+            SpeakerToy boundSpeaker = speaker;
+            float hearRadiusSqr = (boundSpeaker.MaxDistance + SpatialMarginMeters) * (boundSpeaker.MaxDistance + SpatialMarginMeters);
+            speaker.ValidPlayers = candidate => CanHear(candidate, boundSpeaker, hearRadiusSqr);
+            TrySetBitrate(speaker.Transmitter, TunedOpusBitrate);
             speaker.Spawn();
             speaker.Play(samples, queue: false, loop: true);
             Logger.Info($"[SCP-294?] 嘉豪 BGM 播放：{player.Nickname}，音源 {id}，半径 {speaker.MaxDistance:0.0} 米。");
         }
         catch (Exception ex) { ReportFailure(player, ex); Stop(); }
+    }
+
+    internal static bool CanHear(Player? player, SpeakerToy boundSpeaker, float hearRadiusSqr)
+    {
+        if (player == null || boundSpeaker.IsDestroyed || player.IsHost || player.IsDummy ||
+            player.ConnectionToClient == null || !player.IsPlayer || !player.IsReady)
+        {
+            return false;
+        }
+
+        // Follow locked spectator's camera; free-cam spectators with no target fail-open.
+        Player? viewpoint = player.IsAlive ? player : player.CurrentlySpectating;
+        if (viewpoint == null)
+        {
+            return !player.IsAlive;
+        }
+
+        if (!viewpoint.IsAlive)
+        {
+            return false;
+        }
+
+        Vector3 camera = viewpoint.RoleBase is ICameraController controller ? controller.CameraPosition : viewpoint.Camera.position;
+        if (viewpoint.RoleBase is Scp079Role scp079)
+        {
+            if (!scp079.SubroutineModule.TryGetSubroutine<Scp079CurrentCameraSync>(out var sync) || !sync.TryGetCurrentCamera(out var selected))
+            {
+                return false;
+            }
+
+            camera = selected.CameraPosition;
+        }
+
+        return (camera - boundSpeaker.Position).sqrMagnitude <= hearRadiusSqr;
+    }
+
+    private static void TrySetBitrate(AudioTransmitter? transmitter, int bitrate)
+    {
+        if (transmitter == null)
+        {
+            return;
+        }
+
+        lock (BitrateGate)
+        {
+            if (!_bitrateInit)
+            {
+                _bitrateInit = true;
+                try
+                {
+                    _transmitterEncoderField = typeof(AudioTransmitter).GetField("_opusEncoder", BindingFlags.Instance | BindingFlags.NonPublic);
+                    if (_transmitterEncoderField != null)
+                    {
+                        Type encoderType = _transmitterEncoderField.FieldType;
+                        _encoderHandleField = encoderType.GetField("_handle", BindingFlags.Instance | BindingFlags.NonPublic);
+                        Type? wrapperType = encoderType.Assembly.GetType("VoiceChat.Codec.OpusWrapper");
+                        Type? ctlEnum = encoderType.Assembly.GetType("VoiceChat.Codec.Enums.OpusCtlSetRequest");
+                        if (wrapperType != null && ctlEnum != null)
+                        {
+                            _setEncoderSetting = wrapperType.GetMethod(
+                                "SetEncoderSetting",
+                                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                                null,
+                                new[] { typeof(IntPtr), ctlEnum, typeof(int) },
+                                null);
+                            _bitrateRequest = Enum.ToObject(ctlEnum, OpusSetBitrateRequest);
+                        }
+                    }
+                }
+                catch
+                {
+                    _setEncoderSetting = null;
+                }
+            }
+
+            if (_transmitterEncoderField == null || _encoderHandleField == null || _setEncoderSetting == null || _bitrateRequest == null)
+            {
+                return;
+            }
+
+            try
+            {
+                object? encoder = _transmitterEncoderField.GetValue(transmitter);
+                if (encoder != null && _encoderHandleField.GetValue(encoder) is IntPtr handle && handle != IntPtr.Zero)
+                {
+                    _setEncoderSetting.Invoke(null, new[] { (object)handle, _bitrateRequest, bitrate });
+                }
+            }
+            catch
+            {
+                // Fail-safe: keep native bitrate.
+            }
+        }
     }
 
     private static byte AllocateControllerId()
@@ -126,7 +241,12 @@ internal sealed class JiahaoAudio
         SpeakerToy? owned = speaker;
         speaker = null;
         if (owned == null) return;
-        try { owned.Stop(); }
+        try
+        {
+            owned.Stop();
+            owned.ValidPlayers = null;
+            TrySetBitrate(owned.Transmitter, NativeOpusBitrate);
+        }
         catch (Exception ex) { Logger.Warn("[SCP-294?] BGM stop: " + ex.GetBaseException().Message); }
         finally
         {

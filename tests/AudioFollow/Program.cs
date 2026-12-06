@@ -65,12 +65,23 @@ internal static class Program
                 "native LabAPI speaker uses loop and five-meter attenuation");
             Check(!speaker.IsStatic && speaker.SyncInterval == 0.1f, "speaker movement synchronizes to clients");
             Check(speaker.Samples!.Length == samples.Length, "native speaker receives actual decoded BGM samples");
+            Check(speaker.ValidPlayers != null, "spatial speaker installs ValidPlayers distance gate");
+            var nearAlive = new Player { Position = new Vector3 { x = 8 }, Camera = new Transform { position = new Vector3 { x = 8 } } };
+            var farAlive = new Player { Position = new Vector3 { x = 40 }, Camera = new Transform { position = new Vector3 { x = 40 } } };
+            var nearSpec = new Player { IsAlive = false, CurrentlySpectating = nearAlive };
+            var farSpec = new Player { IsAlive = false, CurrentlySpectating = farAlive };
+            var freeSpec = new Player { IsAlive = false, CurrentlySpectating = null };
+            Check(speaker.ValidPlayers!(nearAlive), "near alive listener hears spatial BGM");
+            Check(!speaker.ValidPlayers!(farAlive), "far alive listener is culled from spatial BGM");
+            Check(speaker.ValidPlayers!(nearSpec), "locked spectator on near target hears spatial BGM");
+            Check(!speaker.ValidPlayers!(farSpec), "locked spectator on far target is culled from spatial BGM");
+            Check(speaker.ValidPlayers!(freeSpec), "free-cam spectator fails open for spatial BGM");
             player.Position = new Vector3 { x = 20 };
             session.Follow(player);
             Check(speaker.Position.x == 20, "music speaker follows player movement");
             session.Stop();
             session.Stop();
-            Check(speaker.Stopped && speaker.Destroyed && SpeakerToy.List.Count == 1, "stop is idempotent and preserves other plugins speaker");
+            Check(speaker.Stopped && speaker.Destroyed && speaker.ValidPlayers == null && SpeakerToy.List.Count == 1, "stop is idempotent, clears filter, and preserves other plugins speaker");
 
             int created = SpeakerToy.Created;
             session = JiahaoAudio.Start(player, fallback, 5, 1)!;
@@ -99,7 +110,43 @@ internal static class Program
         finally { JiahaoAudio.Shutdown(); Directory.Delete(root, true); }
     }
 }
-namespace UnityEngine { public struct Vector3 { public float x; } }
+namespace UnityEngine
+{
+    public struct Vector3
+    {
+        public float x, y, z;
+        public float sqrMagnitude => x * x + y * y + z * z;
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new() { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z };
+    }
+    public class Transform { public Vector3 position; }
+}
+namespace PlayerRoles
+{
+    public interface ICameraController { Vector3 CameraPosition { get; } }
+}
+namespace PlayerRoles.PlayableScps.Scp079
+{
+    public class Scp079Role
+    {
+        public Scp079SubroutineManager SubroutineModule = new();
+    }
+    public class Scp079SubroutineManager
+    {
+        public bool TryGetSubroutine<T>(out T result) where T : class { result = null!; return false; }
+    }
+}
+namespace PlayerRoles.PlayableScps.Scp079.Cameras
+{
+    public class Scp079CurrentCameraSync
+    {
+        public bool TryGetCurrentCamera(out Scp079Camera camera) { camera = null!; return false; }
+    }
+    public class Scp079Camera { public Vector3 CameraPosition; }
+}
+namespace LabApi.Features.Audio
+{
+    public class AudioTransmitter { }
+}
 namespace VoiceChat.Playbacks
 {
     public class SpeakerToyPlaybackBase
@@ -110,16 +157,33 @@ namespace VoiceChat.Playbacks
 }
 namespace LabApi.Features.Wrappers
 {
-    public class Player { public Vector3 Position { get; set; } public int LifeId = 1; public bool IsAlive = true; public string Nickname = "Tester"; }
+    public class Player
+    {
+        public Vector3 Position { get; set; }
+        public int LifeId = 1;
+        public bool IsAlive = true;
+        public string Nickname = "Tester";
+        public bool IsHost;
+        public bool IsDummy;
+        public bool IsPlayer = true;
+        public bool IsReady = true;
+        public object? ConnectionToClient = new();
+        public Player? CurrentlySpectating;
+        public object? RoleBase;
+        public Transform Camera = new();
+    }
     public class SpeakerToy
     {
         public static readonly List<SpeakerToy> List = new();
         public static int Created;
         public byte ControllerId;
         public bool IsSpatial, IsStatic = true, Loop, Destroyed, Stopped, SpawnedBeforePlay;
+        public bool IsDestroyed => Destroyed;
         public float SyncInterval, Volume, MinDistance, MaxDistance;
         public Vector3 Position;
         public float[]? Samples;
+        public Predicate<Player>? ValidPlayers;
+        public LabApi.Features.Audio.AudioTransmitter? Transmitter = new();
         private bool spawned;
         public static SpeakerToy Create(Vector3 position, bool networkSpawn = true)
         {
