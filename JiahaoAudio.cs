@@ -210,7 +210,9 @@ internal sealed class JiahaoAudio
                 }
             }
 
-            if (_transmitterEncoderField == null || _encoderHandleField == null || _setEncoderSetting == null || _setBitrateRequest == null)
+            if (_transmitterEncoderField == null || _encoderHandleField == null ||
+                _setEncoderSetting == null || _setBitrateRequest == null ||
+                _getEncoderSetting == null || _getBitrateRequest == null)
             {
                 return false;
             }
@@ -220,12 +222,12 @@ internal sealed class JiahaoAudio
                 object? encoder = _transmitterEncoderField.GetValue(transmitter);
                 if (encoder != null && _encoderHandleField.GetValue(encoder) is IntPtr handle && handle != IntPtr.Zero)
                 {
-                    if (_getEncoderSetting != null && _getBitrateRequest != null &&
-                        _getEncoderSetting.Invoke(null, new[] { (object)handle, _getBitrateRequest }) is int current && current > 0)
+                    if (_getEncoderSetting.Invoke(null, new[] { (object)handle, _getBitrateRequest }) is not int current || current <= 0)
                     {
-                        priorBitrate = current;
+                        return false;
                     }
 
+                    priorBitrate = current;
                     _setEncoderSetting.Invoke(null, new[] { (object)handle, _setBitrateRequest, bitrate });
                     return true;
                 }
