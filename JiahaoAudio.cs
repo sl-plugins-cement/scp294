@@ -25,6 +25,7 @@ internal sealed class JiahaoAudio
     private const int TunedOpusBitrate = 48_000;
     private const int NativeOpusBitrate = 120_000;
     private const int OpusSetBitrateRequest = 4002;
+    private const int OpusGetBitrateRequest = 4003;
     private const float SpatialMarginMeters = 4f;
 
     private static readonly Dictionary<string, Task<float[]>> Cache = new(StringComparer.OrdinalIgnoreCase);
@@ -33,11 +34,16 @@ internal sealed class JiahaoAudio
     private static bool _bitrateInit;
     private static FieldInfo? _transmitterEncoderField;
     private static FieldInfo? _encoderHandleField;
+    private static MethodInfo? _getEncoderSetting;
     private static MethodInfo? _setEncoderSetting;
-    private static object? _bitrateRequest;
+    private static object? _getBitrateRequest;
+    private static object? _setBitrateRequest;
     private static CancellationTokenSource? lifetime;
     private static CoroutineHandle preloadMonitor;
     private SpeakerToy? speaker;
+    private AudioTransmitter? ownedTransmitter;
+    private bool bitrateApplied;
+    private int previousBitrate = NativeOpusBitrate;
     private CoroutineHandle pending;
     private bool cancelled;
 
@@ -108,7 +114,8 @@ internal sealed class JiahaoAudio
             SpeakerToy boundSpeaker = speaker;
             float hearRadiusSqr = (boundSpeaker.MaxDistance + SpatialMarginMeters) * (boundSpeaker.MaxDistance + SpatialMarginMeters);
             speaker.ValidPlayers = candidate => CanHear(candidate, boundSpeaker, hearRadiusSqr);
-            TrySetBitrate(speaker.Transmitter, TunedOpusBitrate);
+            ownedTransmitter = speaker.Transmitter;
+            bitrateApplied = TrySetBitrate(ownedTransmitter, TunedOpusBitrate, out previousBitrate);
             speaker.Spawn();
             speaker.Play(samples, queue: false, loop: true);
             Logger.Info($"[SCP-294?] 嘉豪 BGM 播放：{player.Nickname}，音源 {id}，半径 {speaker.MaxDistance:0.0} 米。");
@@ -150,11 +157,12 @@ internal sealed class JiahaoAudio
         return (camera - boundSpeaker.Position).sqrMagnitude <= hearRadiusSqr;
     }
 
-    private static void TrySetBitrate(AudioTransmitter? transmitter, int bitrate)
+    private static bool TrySetBitrate(AudioTransmitter? transmitter, int bitrate, out int priorBitrate)
     {
+        priorBitrate = NativeOpusBitrate;
         if (transmitter == null)
         {
-            return;
+            return false;
         }
 
         lock (BitrateGate)
@@ -170,28 +178,41 @@ internal sealed class JiahaoAudio
                         Type encoderType = _transmitterEncoderField.FieldType;
                         _encoderHandleField = encoderType.GetField("_handle", BindingFlags.Instance | BindingFlags.NonPublic);
                         Type? wrapperType = encoderType.Assembly.GetType("VoiceChat.Codec.OpusWrapper");
-                        Type? ctlEnum = encoderType.Assembly.GetType("VoiceChat.Codec.Enums.OpusCtlSetRequest");
-                        if (wrapperType != null && ctlEnum != null)
+                        Type? setEnum = encoderType.Assembly.GetType("VoiceChat.Codec.Enums.OpusCtlSetRequest");
+                        Type? getEnum = encoderType.Assembly.GetType("VoiceChat.Codec.Enums.OpusCtlGetRequest");
+                        if (wrapperType != null && setEnum != null)
                         {
                             _setEncoderSetting = wrapperType.GetMethod(
                                 "SetEncoderSetting",
                                 BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
                                 null,
-                                new[] { typeof(IntPtr), ctlEnum, typeof(int) },
+                                new[] { typeof(IntPtr), setEnum, typeof(int) },
                                 null);
-                            _bitrateRequest = Enum.ToObject(ctlEnum, OpusSetBitrateRequest);
+                            _setBitrateRequest = Enum.ToObject(setEnum, OpusSetBitrateRequest);
+                        }
+
+                        if (wrapperType != null && getEnum != null)
+                        {
+                            _getEncoderSetting = wrapperType.GetMethod(
+                                "GetEncoderSetting",
+                                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                                null,
+                                new[] { typeof(IntPtr), getEnum },
+                                null);
+                            _getBitrateRequest = Enum.ToObject(getEnum, OpusGetBitrateRequest);
                         }
                     }
                 }
                 catch
                 {
                     _setEncoderSetting = null;
+                    _getEncoderSetting = null;
                 }
             }
 
-            if (_transmitterEncoderField == null || _encoderHandleField == null || _setEncoderSetting == null || _bitrateRequest == null)
+            if (_transmitterEncoderField == null || _encoderHandleField == null || _setEncoderSetting == null || _setBitrateRequest == null)
             {
-                return;
+                return false;
             }
 
             try
@@ -199,13 +220,22 @@ internal sealed class JiahaoAudio
                 object? encoder = _transmitterEncoderField.GetValue(transmitter);
                 if (encoder != null && _encoderHandleField.GetValue(encoder) is IntPtr handle && handle != IntPtr.Zero)
                 {
-                    _setEncoderSetting.Invoke(null, new[] { (object)handle, _bitrateRequest, bitrate });
+                    if (_getEncoderSetting != null && _getBitrateRequest != null &&
+                        _getEncoderSetting.Invoke(null, new[] { (object)handle, _getBitrateRequest }) is int current && current > 0)
+                    {
+                        priorBitrate = current;
+                    }
+
+                    _setEncoderSetting.Invoke(null, new[] { (object)handle, _setBitrateRequest, bitrate });
+                    return true;
                 }
             }
             catch
             {
                 // Fail-safe: keep native bitrate.
             }
+
+            return false;
         }
     }
 
@@ -239,17 +269,28 @@ internal sealed class JiahaoAudio
         if (pending.IsValid) Timing.KillCoroutines(pending);
         pending = default;
         SpeakerToy? owned = speaker;
+        AudioTransmitter? tx = ownedTransmitter;
+        bool restoreBitrate = bitrateApplied;
+        int restoreValue = previousBitrate;
         speaker = null;
+        ownedTransmitter = null;
+        bitrateApplied = false;
         if (owned == null) return;
         try
         {
             owned.Stop();
-            owned.ValidPlayers = null;
-            TrySetBitrate(owned.Transmitter, NativeOpusBitrate);
         }
         catch (Exception ex) { Logger.Warn("[SCP-294?] BGM stop: " + ex.GetBaseException().Message); }
         finally
         {
+            try { owned.ValidPlayers = null; }
+            catch (Exception ex) { Logger.Warn("[SCP-294?] BGM filter cleanup: " + ex.GetBaseException().Message); }
+
+            if (restoreBitrate)
+            {
+                TrySetBitrate(tx ?? owned.Transmitter, restoreValue, out _);
+            }
+
             try { owned.Destroy(); }
             catch (Exception ex) { Logger.Warn("[SCP-294?] BGM destroy: " + ex.GetBaseException().Message); }
         }
