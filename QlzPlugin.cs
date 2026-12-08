@@ -27,6 +27,7 @@ public sealed class QlzPlugin : Plugin<Config>
 
     private DrinkRolls lottery = null!;
     private readonly Dictionary<ushort, Drink> drinks = new();
+    private readonly HashSet<ushort> dispensedBottles = new();
     private readonly Dictionary<int, float> nextUse = new();
     private readonly LifeBottleQuota bottleQuota = new();
     private readonly ReinforcementForces forces = new();
@@ -84,6 +85,7 @@ public sealed class QlzPlugin : Plugin<Config>
         PlayerEvents.SearchingToy += OnSearchingToy;
         PlayerEvents.SearchedToy += OnSearchedToy;
         PlayerEvents.UsingItem += OnUsingItem;
+        PlayerEvents.UsedItem += OnUsedItem;
         PlayerEvents.ChangingItem += OnChangingItem;
         PlayerEvents.DroppingItem += OnDroppingItem;
         PlayerEvents.Hurting += OnHurting;
@@ -110,6 +112,7 @@ public sealed class QlzPlugin : Plugin<Config>
         PlayerEvents.SearchingToy -= OnSearchingToy;
         PlayerEvents.SearchedToy -= OnSearchedToy;
         PlayerEvents.UsingItem -= OnUsingItem;
+        PlayerEvents.UsedItem -= OnUsedItem;
         PlayerEvents.ChangingItem -= OnChangingItem;
         PlayerEvents.DroppingItem -= OnDroppingItem;
         PlayerEvents.Hurting -= OnHurting;
@@ -138,6 +141,7 @@ public sealed class QlzPlugin : Plugin<Config>
         panel?.Dispose();
         panel = null;
         drinks.Clear();
+        dispensedBottles.Clear();
         buffs.Clear();
         nextUse.Clear();
         bottleQuota.Reset();
@@ -151,9 +155,26 @@ public sealed class QlzPlugin : Plugin<Config>
         spawnAt = float.PositiveInfinity;
         cabinetAudio?.Dispose();
         cabinetAudio = null;
+        ReclaimDispensedBottles();
         if (machine == null || machine.IsDestroyed) return;
         machine.Shatter();
         Logger.Info("[SCP-294] Cabinet shattered on Strike Group 2 landing.");
+    }
+
+    private void ReclaimDispensedBottles()
+    {
+        // 序列号随瓶子转手、掉落而保留，只回收机器实际发出的那一瓶。
+        bool FromCabinet(Item item) => item.Type == ItemType.SCP207 && dispensedBottles.Contains(item.Serial);
+        foreach (Player player in Player.List)
+        {
+            if (player.CurrentItem is { } held && FromCabinet(held)) ClearItemHud(player);
+            foreach (Item bottle in player.Items.Where(FromCabinet).ToArray())
+                player.RemoveItem(bottle);
+        }
+        foreach (Pickup bottle in Pickup.List.Where(p => p.Type == ItemType.SCP207 && dispensedBottles.Contains(p.Serial)).ToArray())
+            bottle.Destroy();
+        dispensedBottles.Clear();
+        drinks.Clear();
     }
 
     internal string SpawnCommand()
@@ -223,7 +244,7 @@ public sealed class QlzPlugin : Plugin<Config>
             if (buffs.TryGetValue(player.PlayerId, out BuffState state) && player.LifeId == state.LifeId)
                 RestoreBase(player, state);
         Hints.ClearAll();
-        ClearMachine(); buffs.Clear(); drinks.Clear(); nextUse.Clear();
+        ClearMachine(); buffs.Clear(); drinks.Clear(); dispensedBottles.Clear(); nextUse.Clear();
         bottleQuota.Reset();
     }
 
@@ -274,7 +295,7 @@ public sealed class QlzPlugin : Plugin<Config>
             return;
         }
         Drink drink = lottery.Pick(UnityEngine.Random.Range(0, DrinkRolls.Tickets));
-        if (drink == Drink.Sunshine && forces.TryGrantSunshine(player))
+        if (drink == Drink.Sunshine && TryDispenseSunshine(player))
         {
             bottleQuota.RecordReceived(player.PlayerId, player.LifeId);
             nextUse[player.PlayerId] = now + Config!.PersonalCooldown;
@@ -290,6 +311,7 @@ public sealed class QlzPlugin : Plugin<Config>
             return;
         }
         // Ordinary bottles remain entirely native, including use, healing and stacking.
+        dispensedBottles.Add(item.Serial);
         if (drink != Drink.Scp207) drinks[item.Serial] = drink;
         bottleQuota.RecordReceived(player.PlayerId, player.LifeId);
         nextUse[player.PlayerId] = now + Config!.PersonalCooldown;
@@ -297,6 +319,19 @@ public sealed class QlzPlugin : Plugin<Config>
         Notice(player, $"<color=#FFD447>你获得了：{DrinkName(drink)}</color>\n<color=#CCCCCC>{DrinkIntro(drink)}{heldIntro}</color>");
         Logger.Info($"[SCP-294?] {player.Nickname} received {drink} serial={item.Serial}.");
     }
+
+    private bool TryDispenseSunshine(Player player)
+    {
+        // 增援插件同步发放阳光饮料，但只返回成功标志。发放前已有的瓶子不属于这次领取。
+        var existing = new HashSet<ushort>(player.Items.Select(item => item.Serial));
+        if (!forces.TryGrantSunshine(player)) return false;
+        foreach (Item item in player.Items)
+            if (item.Type == ItemType.SCP207 && !existing.Contains(item.Serial))
+                dispensedBottles.Add(item.Serial);
+        return true;
+    }
+
+    private void OnUsedItem(PlayerUsedItemEventArgs ev) => dispensedBottles.Remove(ev.UsableItem.Serial);
 
     private void OnSearchedToy(PlayerSearchedToyEventArgs ev)
     {
@@ -352,6 +387,7 @@ public sealed class QlzPlugin : Plugin<Config>
         ev.IsAllowed = false;
         Player player = ev.Player;
         if (!player.IsAlive) return;
+        dispensedBottles.Remove(ev.UsableItem.Serial);
         drinks.Remove(ev.UsableItem.Serial);
         player.RemoveItem(ev.UsableItem);
         ClearItemHud(player);
