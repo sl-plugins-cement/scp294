@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using MEC;
 using PrimitiveFlags = AdminToys.PrimitiveFlags;
 using InvisibleInteractableToy = AdminToys.InvisibleInteractableToy;
 using LabApi.Features.Wrappers;
@@ -9,6 +11,21 @@ namespace Qlz.Model
     internal sealed class DrinkMachineModel : IDisposable
     {
         private PrimitiveObjectToy? root;
+        private readonly List<AdminToy> trim = new();
+        private readonly List<(PrimitiveObjectToy Toy, Vector3 Start, Quaternion Rotation, Vector3 End, Quaternion EndRotation)> panels = new();
+        private CoroutineHandle collapse;
+        // 残骸与整机共用局部坐标，旋转过或缩放过的饮料机也会在原地散开。
+        private static readonly Dictionary<string, (Vector3 End, Vector3 Angles)> WreckLayout = new()
+        {
+            ["left-shell"] = (new(-1.32f, .04f, .25f), new(0, 12, 90)),
+            ["right-shell"] = (new(1.45f, .04f, -.25f), new(0, -18, -90)),
+            ["rear-shell"] = (new(.1f, .04f, 1.26f), new(90, -7, 0)),
+            ["top-shell"] = (new(-.45f, .09f, -.71f), new(0, 24, 0)),
+            ["keyboard-console"] = (new(.46f, .08f, -1.16f), new(90, -30, 0)),
+            ["coin-face"] = (new(1.05f, .07f, -.95f), new(90, 25, 0)),
+            ["drip-tray"] = (new(-.76f, .06f, -1.52f), new(0, -24, 0)),
+            ["bottom-shell"] = (new(0, .14f, 0), new(0, 8, 0)),
+        };
         internal InteractableToy Target { get; private set; } = null!;
         internal bool IsDestroyed => root == null || root.IsDestroyed;
         internal Vector3 Position => root?.Position ?? Vector3.zero;
@@ -37,6 +54,9 @@ namespace Qlz.Model
                     toy.Flags = (part.Visible ? PrimitiveFlags.Visible : PrimitiveFlags.None) | (part.Collidable ? PrimitiveFlags.Collidable : PrimitiveFlags.None);
                     toy.IsStatic = true;
                     toy.Spawn();
+                    if (WreckLayout.TryGetValue(part.Name, out var wreck))
+                        model.panels.Add((toy, part.Position, Quaternion.Euler(part.Rotation), wreck.End, Quaternion.Euler(wreck.Angles)));
+                    else model.trim.Add(toy);
                 }
                 foreach (DrinkMachineGeometry.Label label in DrinkMachineGeometry.Labels)
                 {
@@ -45,6 +65,7 @@ namespace Qlz.Model
                     text.TextFormat = "<align=center><size=" + label.FontSize + ">" + label.Text + "</size></align>";
                     text.IsStatic = true;
                     text.Spawn();
+                    model.trim.Add(text);
                 }
                 model.Target = InteractableToy.Create(DrinkMachineGeometry.InteractionPosition, Quaternion.identity,
                     DrinkMachineGeometry.InteractionSize, model.root.Transform, false);
@@ -58,8 +79,40 @@ namespace Qlz.Model
             catch { model.Dispose(); throw; }
         }
 
+        internal void Shatter()
+        {
+            Target.IsLocked = true;
+            Target.Destroy();
+            foreach (AdminToy toy in trim)
+                if (!toy.IsDestroyed) toy.Destroy();
+            trim.Clear();
+            foreach (var panel in panels) panel.Toy.IsStatic = false;
+            collapse = Timing.RunCoroutine(Collapse());
+        }
+
+        private IEnumerator<float> Collapse()
+        {
+            const float seconds = .65f;
+            float start = Time.time;
+            float t;
+            do
+            {
+                t = Mathf.Clamp01((Time.time - start) / seconds);
+                foreach (var panel in panels)
+                {
+                    var position = Vector3.Lerp(panel.Start, panel.End, t);
+                    position.y += .45f * 4f * t * (1f - t);
+                    panel.Toy.Transform.localPosition = position;
+                    panel.Toy.Transform.localRotation = Quaternion.Slerp(panel.Rotation, panel.EndRotation, t);
+                }
+                yield return Timing.WaitForSeconds(.05f);
+            } while (t < 1f);
+            foreach (var panel in panels) panel.Toy.IsStatic = true;
+        }
+
         public void Dispose()
         {
+            if (collapse.IsRunning) Timing.KillCoroutines(collapse);
             // Native AdminToy destruction cascades to the replicated child hierarchy.
             if (root != null && !root.IsDestroyed)
             {

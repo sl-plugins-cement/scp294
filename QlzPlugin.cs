@@ -34,6 +34,7 @@ public sealed class QlzPlugin : Plugin<Config>
     private readonly Dictionary<int, BuffState> buffs = new();
     private DrinkMachineModel? machine;
     private CabinetAudio? cabinetAudio;
+    private bool machineShattered;
     private CoroutineHandle tick;
     private float spawnAt = float.PositiveInfinity;
 
@@ -143,8 +144,21 @@ public sealed class QlzPlugin : Plugin<Config>
         Instance = null;
     }
 
+    public void ShatterForStrikeGroup2Landing()
+    {
+        if (machineShattered) return;
+        machineShattered = true;
+        spawnAt = float.PositiveInfinity;
+        cabinetAudio?.Dispose();
+        cabinetAudio = null;
+        if (machine == null || machine.IsDestroyed) return;
+        machine.Shatter();
+        Logger.Info("[SCP-294] Cabinet shattered on Strike Group 2 landing.");
+    }
+
     internal string SpawnCommand()
     {
+        if (machineShattered) return "SCP-294 饮料机已损毁，本回合无法重新生成。";
         SpawnMachine();
         return machine == null ? "SCP-294 饮料机生成失败。" : $"SCP-294 饮料机已生成：{machine.Position}";
     }
@@ -194,12 +208,14 @@ public sealed class QlzPlugin : Plugin<Config>
 
     private void OnRoundStarted()
     {
+        machineShattered = false;
         bottleQuota.Reset();
         ClearMachine();
         spawnAt = Config!.SpawnOnRoundStart ? Time.realtimeSinceStartup + Math.Max(0f, Config.SpawnDelay) : float.PositiveInfinity;
     }
     private void OnRoundReset()
     {
+        machineShattered = false;
         spawnAt = float.PositiveInfinity;
         foreach (BuffState state in buffs.Values) state.Music?.Stop();
         JiahaoAudio.StopAll();
@@ -302,7 +318,7 @@ public sealed class QlzPlugin : Plugin<Config>
         return false;
     }
 
-    private bool IsMachine(InteractableToy target) => machine != null && !machine.IsDestroyed && target.Base == machine.Target.Base;
+    private bool IsMachine(InteractableToy target) => !machineShattered && machine != null && !machine.IsDestroyed && target.Base == machine.Target.Base;
 
     private void OnSearchingToy(PlayerSearchingToyEventArgs ev)
     {
