@@ -76,6 +76,10 @@ internal static class Program
             Check(speaker.ValidPlayers!(nearSpec), "locked spectator on near target hears spatial BGM");
             Check(!speaker.ValidPlayers!(farSpec), "locked spectator on far target is culled from spatial BGM");
             Check(speaker.ValidPlayers!(freeSpec), "free-cam spectator fails open for spatial BGM");
+            var unresolved079 = new Player { Position = new Vector3 { x = 40 }, Camera = new Transform { position = new Vector3 { x = 40 } }, RoleBase = new PlayerRoles.PlayableScps.Scp079.Scp079Role() };
+            var spec079 = new Player { IsAlive = false, CurrentlySpectating = unresolved079 };
+            Check(speaker.ValidPlayers!(unresolved079), "SCP-079 with no resolved camera fails open for spatial BGM");
+            Check(speaker.ValidPlayers!(spec079), "spectator of SCP-079 with no resolved camera fails open for spatial BGM");
             player.Position = new Vector3 { x = 20 };
             session.Follow(player);
             Check(speaker.Position.x == 20, "music speaker follows player movement");

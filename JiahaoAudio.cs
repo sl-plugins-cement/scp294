@@ -146,9 +146,11 @@ internal sealed class JiahaoAudio
         Vector3 camera = viewpoint.RoleBase is ICameraController controller ? controller.CameraPosition : viewpoint.Camera.position;
         if (viewpoint.RoleBase is Scp079Role scp079)
         {
+            // No resolved camera means the distance is unknown, not that the listener is out of range:
+            // keep sending rather than cut music the listener may be hearing.
             if (!scp079.SubroutineModule.TryGetSubroutine<Scp079CurrentCameraSync>(out var sync) || !sync.TryGetCurrentCamera(out var selected))
             {
-                return false;
+                return true;
             }
 
             camera = selected.CameraPosition;
