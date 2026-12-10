@@ -148,7 +148,11 @@ public sealed class QlzPlugin : Plugin<Config>
         Instance = null;
     }
 
-    public void ShatterForStrikeGroup2Landing()
+    /// <summary>
+    /// Another plugin's scripted event breaks the cabinet: its music stops, its undrunk bottles are reclaimed, and it
+    /// stays broken (or never spawns) for the rest of the round. Called by ReinforcementsSystem when Strike Group II lands.
+    /// </summary>
+    public void ShatterCabinets()
     {
         if (machineShattered) return;
         machineShattered = true;
@@ -158,7 +162,7 @@ public sealed class QlzPlugin : Plugin<Config>
         ReclaimDispensedBottles();
         if (machine == null || machine.IsDestroyed) return;
         machine.Shatter();
-        Logger.Info("[SCP-294] Cabinet shattered on Strike Group 2 landing.");
+        Logger.Info("[SCP-294] Cabinet shattered by another plugin.");
     }
 
     private void ReclaimDispensedBottles()
