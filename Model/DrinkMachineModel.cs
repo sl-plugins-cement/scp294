@@ -31,7 +31,8 @@ namespace Qlz.Model
                 model.root.Spawn();
                 foreach (DrinkMachineGeometry.Part part in DrinkMachineGeometry.Parts)
                 {
-                    PrimitiveObjectToy toy = PrimitiveObjectToy.Create(part.Position, Quaternion.Euler(part.Rotation), part.Scale, model.root.Transform, false);
+                    PrimitiveObjectToy toy = PrimitiveObjectToy.Create(part.Position, Quaternion.Euler(part.Rotation), part.Scale, networkSpawn: false);
+                    toy.Parent = model.root.Transform;
                     // Geometry stays on UnityEngine.PrimitiveType because the Unity authoring preview shares it; Cube and Cylinder keep their values in PrimitiveToyType.
                     toy.Type = (AdminToys.PrimitiveToyType)(int)part.Type;
                     toy.Color = part.Color;
@@ -41,14 +42,16 @@ namespace Qlz.Model
                 }
                 foreach (DrinkMachineGeometry.Label label in DrinkMachineGeometry.Labels)
                 {
-                    TextToy text = TextToy.Create(label.Position, Quaternion.Euler(label.Rotation), Vector3.one * label.Scale, model.root.Transform, false);
+                    TextToy text = TextToy.Create(label.Position, Quaternion.Euler(label.Rotation), Vector3.one * label.Scale, networkSpawn: false);
+                    text.Parent = model.root.Transform;
                     text.DisplaySize = new Vector2(label.Units, 40f);
                     text.TextFormat = "<align=center><size=" + label.FontSize + ">" + label.Text + "</size></align>";
                     text.IsStatic = true;
                     text.Spawn();
                 }
                 model.Target = InteractableToy.Create(DrinkMachineGeometry.InteractionPosition, Quaternion.identity,
-                    DrinkMachineGeometry.InteractionSize, model.root.Transform, false);
+                    DrinkMachineGeometry.InteractionSize, networkSpawn: false);
+                model.Target.Parent = model.root.Transform;
                 model.Target.Shape = InvisibleInteractableToy.ColliderShape.Box;
                 model.Target.InteractionDuration = 0.5f;
                 model.Target.IsLocked = false;
