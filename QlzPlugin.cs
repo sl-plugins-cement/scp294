@@ -273,7 +273,7 @@ public sealed class QlzPlugin : Plugin<Config>
             string notice = position.Equals(Qlz.Config.GaragePosition) ? "地表车库 · SCP-294 已开放" : "SCP-294 已开放";
             foreach (Player player in Player.ReadyList)
                 if (!player.IsDummy && !player.HasEffect<CustomPlayerEffects.MouseLock>())
-                    player.SendBroadcast($"<size=70%>{notice}</size>", Config.SpawnBroadcastDuration);
+                    Hints.Show(player, "opening", $"<color=#D8E7DF>{notice}</color>", 106f, 24, Config.SpawnBroadcastDuration);
         }
 
         Logger.Info($"[SCP-294?] Custom machine spawned at {machine.Position} scale={Config.MachineScale}, static toys={machine.ToyCount}.");
@@ -349,7 +349,9 @@ public sealed class QlzPlugin : Plugin<Config>
     private void OnSearchedToy(PlayerSearchedToyEventArgs ev)
     {
         // Native search completion fires only after the progress bar finishes.
-        if (IsMachine(ev.Interactable)) Dispense(ev.Player);
+        if (!IsMachine(ev.Interactable)) return;
+        Hints.Remove(ev.Player, "opening");
+        Dispense(ev.Player);
     }
 
     private bool TryGetForceRefusal(Player player, out string refusal)
