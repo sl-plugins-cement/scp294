@@ -25,8 +25,8 @@ blocked_reinforcement_forces:
 spawn_on_round_start: true
 # 回合开始后自动生成 SCP-294? 的延迟秒数。
 spawn_delay: 60
-# 饮料机出现时的顶部公告秒数。
-spawn_broadcast_duration: 8
+# 饮料机出现时的顶部公告秒数。设为 0 关闭。
+spawn_broadcast_duration: 4
 # 巧乐兹成功时的移速效果持续时间。
 qiao_le_zi_duration: 120
 # 巧乐兹负面分支的心脏骤停持续秒数。

@@ -46,7 +46,10 @@ machine_rotation:
   y: 180
   z: 0
 machine_scale: 10
+spawn_broadcast_duration: 4
 ```
+
+The default site is the Surface garage. The opening notice names the garage only at that site and skips players in a locked camera sequence. Set `spawn_broadcast_duration` to zero to mute it.
 
 The position is projected onto the floor below it; the model front faces local negative Z. Scale 10 produces the authored 2.2-metre cabinet.
 

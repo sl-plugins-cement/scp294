@@ -258,7 +258,7 @@ public sealed class QlzPlugin : Plugin<Config>
         ClearMachine();
         Vector3 position = Config!.MachinePosition;
         // Preserve custom positions. Migrate only the exact default from the previous Surface.
-        if (position.Equals(new Vector3(63f, 292f, -51f))) position = new Config().MachinePosition;
+        if (position.Equals(new Vector3(63f, 292f, -51f))) position = Qlz.Config.GaragePosition;
         Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
         try { machine = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale); }
         catch (Exception ex)
@@ -268,7 +268,13 @@ public sealed class QlzPlugin : Plugin<Config>
         }
 
         cabinetAudio = CabinetAudio.Start(machine.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
-        Server.SendBroadcast("[SCP-294?]已经出现在地表处，快来品尝吧😋", Config.SpawnBroadcastDuration);
+        if (Config.SpawnBroadcastDuration > 0)
+        {
+            string notice = position.Equals(Qlz.Config.GaragePosition) ? "地表车库 · SCP-294 已开放" : "SCP-294 已开放";
+            foreach (Player player in Player.ReadyList)
+                if (!player.IsDummy && !player.HasEffect<CustomPlayerEffects.MouseLock>())
+                    player.SendBroadcast($"<size=70%>{notice}</size>", Config.SpawnBroadcastDuration);
+        }
 
         Logger.Info($"[SCP-294?] Custom machine spawned at {machine.Position} scale={Config.MachineScale}, static toys={machine.ToyCount}.");
     }

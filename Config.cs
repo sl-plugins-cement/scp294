@@ -6,11 +6,13 @@ namespace Qlz;
 
 public sealed class Config
 {
+    internal static readonly Vector3 GaragePosition = new(-1.5f, 297.4f, -35.4f);
+
     [Description("是否启用插件。")]
     public bool IsEnabled { get; set; } = true;
 
     [Description("SCP-294 饮料机坐标，生成时贴合下方地面。")]
-    public Vector3 MachinePosition { get; set; } = new Vector3(-1.5f, 297.4f, -35.4f);
+    public Vector3 MachinePosition { get; set; } = GaragePosition;
 
     [Description("SCP-294 饮料机的旋转，正面朝局部负 Z。")]
     public Vector3 MachineRotation { get; set; } = new Vector3(0f, 180f, 0f);
@@ -39,8 +41,8 @@ public sealed class Config
     [Description("回合开始后自动生成 SCP-294? 的延迟秒数。")]
     public float SpawnDelay { get; set; } = 60f;
 
-    [Description("饮料机出现时的顶部公告秒数。")]
-    public ushort SpawnBroadcastDuration { get; set; } = 8;
+    [Description("饮料机出现时的顶部公告秒数。设为 0 关闭。")]
+    public ushort SpawnBroadcastDuration { get; set; } = 4;
 
     [Description("巧乐兹成功时的移速效果持续时间。")]
     public float QiaoLeZiDuration { get; set; } = 120f;
