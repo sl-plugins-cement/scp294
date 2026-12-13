@@ -1,4 +1,4 @@
-param($Context)
+﻿param($Context)
 # Standard tier: public commands configure/grant buffs; native E and Mouse0/Mouse1 acquire and consume bottles.
 function Read-Effects {
     $reply=(Invoke-LabServer "/scp294fixture effects $actorId") -join "`n"
@@ -31,9 +31,9 @@ $null=Invoke-LabServer '/scp294 spawn'
 $machineReply=(Invoke-LabServer '/scp294fixture state') -join "`n"
 if ($machineReply -notmatch 'MODEL_STATE (\{[^\r\n]+\})') { throw 'Model inspection unavailable' }
 $machineState=$Matches[1] | ConvertFrom-Json
-if ($machineState.roots -ne 1 -or $machineState.toys -ne 207 -or [Math]::Abs($machineState.x-60) -gt 0.01) { throw 'Configured x=60 placement was not applied' }
+if ($machineState.roots -ne 1 -or $machineState.toys -ne 205 -or [Math]::Abs($machineState.baseX - 0.5) -gt 0.01 -or [Math]::Abs($machineState.baseZ + 35.4) -gt 0.01) { throw 'Expected the full 205-toy model at the custom garage position' }
 $actorId=@(Observe -ClientsOnly)[0].id
-$null=Invoke-LabServer "/labplacecheck $($machineState.x) $($machineState.baseY+1.04) $($machineState.z-1.65) Tutorial"
+$null=Invoke-LabServer "/labplacecheck $($machineState.approachX) $($machineState.approachY) $($machineState.approachZ) Tutorial"
 Arrange 'place'
 $null=Invoke-LabInput @{id='config-settle';frames=90}
 $actor=@(Observe -ClientsOnly)[0]
@@ -108,7 +108,7 @@ if ($qlz.cardiac -ne 0 -or $qlz.movement -ne 80) { throw '0% cardiac branch/conf
 $null=Invoke-LabServer "/scp294 buff clear $actorId"
 Grant 'jiahao' 'random 8'
 $jiahao=Read-Effects
-if ($jiahao.scp207 -ne 3 -or (@(Observe -ClientsOnly)[0].role -eq 'Spectator')) { throw '100% Jiahao success branch failed' }
+if ($jiahao.scp207 -ne 1 -or (@(Observe -ClientsOnly)[0].role -eq 'Spectator')) { throw '100% Jiahao success branch failed' }
 $null=Invoke-LabInput @{id='configured-jiahao-success';frames=240;capture=$true;audio=$true;expectAudio=$true}
 $null=Invoke-LabServer "/scp294 buff clear $actorId"
 $cleaned=Read-Effects

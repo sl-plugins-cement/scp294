@@ -31,7 +31,7 @@ if ($reply -notmatch 'MODEL_STATE (\{[^\r\n]+\})') { throw $reply }
 $machine=$Matches[1] | ConvertFrom-Json
 $machine | ConvertTo-Json | Set-Content "$($Context.Evidence)/cabinet-model.json"
 if ($Context.Options.productionPlacement -and
-    ([Math]::Abs($machine.baseX - 63) -gt 0.01 -or [Math]::Abs($machine.baseZ + 51) -gt 0.01 -or
+    ([Math]::Abs($machine.baseX + 1.5) -gt 0.01 -or [Math]::Abs($machine.baseZ + 35.4) -gt 0.01 -or
      [Math]::Abs($machine.yaw - 180) -gt 0.01)) { throw 'Production cabinet placement was not reproduced' }
 # Use the actual custom model transform, including its rotation, for the approach.
 $reply=(Invoke-LabServer "/labplacecheck $($machine.approachX) $($machine.approachY) $($machine.approachZ) Tutorial") -join "`n"

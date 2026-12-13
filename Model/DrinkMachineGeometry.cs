@@ -35,9 +35,8 @@ namespace Qlz.Model
             var labels = new List<Label>
             {
                 Text("nameplate", "<color=#E9E6D7><b>SCP-294</b></color>", new Vector3(0, 2.09f, -0.562f), 1.03f, 100, 16),
-                Text("display-title", "<color=#D8DED5>咖啡 · 饮料</color>", new Vector3(-0.13f, 1.91f, -0.559f), 0.76f, 100, 10),
+                Text("instructions", "<color=#D8DED5>按住互动键领取</color>", new Vector3(-0.13f, 1.91f, -0.559f), 0.72f, 110, 11),
                 Text("coin-display", "<color=#C2E09D>就绪</color>", new Vector3(0.465f, 1.80f, -0.632f), 0.18f, 80, 13),
-                Text("instructions", "<color=#D8DED5>按住互动键领取</color>", new Vector3(-0.13f, 1.00f, -0.540f), 0.66f, 110, 11),
                 Text("quota", "<color=#D8DED5>每条生命\n限领一瓶</color>", new Vector3(0.17f, 0.69f, -0.531f), 0.34f, 70, 11),
             };
             // Individual legends stay centred despite differences in native font spacing.
@@ -130,7 +129,6 @@ namespace Qlz.Model
             B("door-bottom", -0.13f, 0.36f, -0.47f, 0.94f, 0.12f, 0.115f, steel);
             B("door-left", -0.565f, 0.695f, -0.47f, 0.075f, 0.54f, 0.115f, steel);
             B("door-right", 0.145f, 0.695f, -0.47f, 0.39f, 0.54f, 0.115f, steel);
-            B("instruction-plate", -0.13f, 1.00f, -0.534f, 0.75f, 0.075f, 0.008f, black);
             B("bay-back", -0.315f, 0.69f, -0.015f, 0.43f, 0.51f, 0.025f, bay);
             B("bay-left", -0.515f, 0.695f, -0.26f, 0.025f, 0.51f, 0.49f, lining);
             B("bay-right", -0.105f, 0.695f, -0.26f, 0.025f, 0.51f, 0.49f, lining);
