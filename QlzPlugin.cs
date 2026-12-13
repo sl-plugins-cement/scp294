@@ -59,6 +59,9 @@ public sealed class QlzPlugin : Plugin<Config>
         public AhpProcess? Ahp;
         public bool AheadDebuffApplied;
         public int LifeId;
+        public int LastHudSecond = int.MinValue;
+        public string? LastHudPhase;
+        public string? LastHudAmmo;
         public readonly Dictionary<CustomPlayerEffects.StatusEffectBase, (byte Intensity, float EndAt)> Effects = new();
     }
 
@@ -654,16 +657,27 @@ public sealed class QlzPlugin : Plugin<Config>
     private readonly HashSet<int> buffHudShown = new();
     private readonly List<KeyValuePair<int, BuffState>> buffsScratch = new();
 
+    private bool HasFrameRateBuff()
+    {
+        foreach (BuffState state in buffs.Values)
+        {
+            if (state.Drink == Drink.SixtySeven || state.VirtualMagazines.Count > 0)
+                return true;
+        }
+        return false;
+    }
+
     private IEnumerator<float> Tick()
     {
         float nextHudUpdate = 0f;
         while (true)
         {
             float now = Time.realtimeSinceStartup;
-            if (buffs.Count > 0) CommitVirtualRefills();
+            bool needFrameTick = buffs.Count > 0 && HasFrameRateBuff();
+            if (needFrameTick) CommitVirtualRefills();
             if (now < nextHudUpdate)
             {
-                yield return buffs.Count > 0 ? Timing.WaitForOneFrame : Timing.WaitForSeconds(0.1f);
+                yield return needFrameTick ? Timing.WaitForOneFrame : Timing.WaitForSeconds(0.1f);
                 continue;
             }
             nextHudUpdate = now + 0.1f;
@@ -751,7 +765,7 @@ public sealed class QlzPlugin : Plugin<Config>
                 }
                 buffsScratch.Clear();
             }
-            yield return buffs.Count > 0 ? Timing.WaitForOneFrame : Timing.WaitForSeconds(0.1f);
+            yield return (buffs.Count > 0 && HasFrameRateBuff()) ? Timing.WaitForOneFrame : Timing.WaitForSeconds(0.1f);
         }
     }
 
@@ -841,10 +855,21 @@ public sealed class QlzPlugin : Plugin<Config>
             state.Drink == Drink.CompoundV && state.Timeline?.Backlash == true ? "（反噬）" : string.Empty;
         string? ammo = player.CurrentItem is FirearmItem firearm && state.VirtualMagazines.TryGetValue(firearm.Serial, out VirtualMagazine magazine)
             ? $"67 弹匣 {magazine.Remaining} / 67" : null;
+        float remaining = Math.Max(0f, state.EndAt - now);
+        int displaySec = (int)Math.Ceiling(remaining);
+        if (state.LastHudSecond == displaySec &&
+            string.Equals(state.LastHudPhase, phase, StringComparison.Ordinal) &&
+            string.Equals(state.LastHudAmmo, ammo, StringComparison.Ordinal))
+        {
+            return;
+        }
+        state.LastHudSecond = displaySec;
+        state.LastHudPhase = phase;
+        state.LastHudAmmo = ammo;
         panel.ShowStatus(player, "drink", new BuffSystem.BuffStatusRow
         {
             Label = DrinkName(state.Drink) + phase, Color = "#FFD447",
-            Seconds = Math.Max(0f, state.EndAt - now), Detail = ammo,
+            Seconds = remaining, Detail = ammo,
         }, out _);
     }
     private void ClearBuffHud(Player player)
