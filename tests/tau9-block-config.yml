@@ -1,8 +1,8 @@
 is_enabled: true
 machine_position:
-  x: 63
-  y: 292
-  z: -51
+  x: -1.5
+  y: 297.4
+  z: -35.4
 machine_rotation:
   x: 0
   y: 180

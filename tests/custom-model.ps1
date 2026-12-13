@@ -18,7 +18,7 @@ $null=Invoke-LabServer '/scp294 spawn'
 $machineState=Machine-State
 if ($machineState.roots -ne 1 -or $machineState.toys -ne 205) { throw "Expected one complete 205-toy model: $($machineState | ConvertTo-Json -Compress)" }
 $actorId=@(Observe -ClientsOnly)[0].id
-$null=Invoke-LabServer "/labplacecheck $($machineState.x) $($machineState.baseY + 1.04) $($machineState.z - 1.3) Tutorial"
+$null=Invoke-LabServer "/labplacecheck $($machineState.approachX) $($machineState.approachY) $($machineState.approachZ) Tutorial"
 Fixture 'place' $actorId
 $null=Invoke-LabInput @{id='model-settle';frames=90}
 $actor=@(Observe -ClientsOnly)[0]
