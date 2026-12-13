@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using InventorySystem.Items;
 using System.Linq;
 using LabApi.Loader;
 using LabApi.Features.Wrappers;
