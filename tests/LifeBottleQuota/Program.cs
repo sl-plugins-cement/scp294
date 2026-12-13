@@ -86,16 +86,11 @@ internal static class Program
             counts.TryGetValue(drink, out int count);
             counts[drink] = count + 1;
         }
-        Check(counts.Count == 9 && DrinkRolls.Tickets == 10000, "Exact 10,000-ticket lottery");
-        Check(counts[Drink.Scp207] == 7500, "Native SCP-207 75%");
-        Check(counts[Drink.Sunshine] == 300, "Sunshine 3%");
-        Check(counts[Drink.Ahead] == 1000, "Mild Ahead 10%");
-        Check(counts[Drink.QiaoLeZi] == 240, "QiaoLeZi 2.4%");
-        Check(counts[Drink.SixtySeven] == 360, "67 3.6%");
-        Check(counts[Drink.Vodka] == 360, "Vodka 3.6%");
-        Check(counts[Drink.CompoundV] == 120, "Compound V 1.2%");
-        Check(counts[Drink.Meteor] == 96, "Meteor 0.96%");
-        Check(counts[Drink.Jiahao] == 24, "Jiahao 0.24%");
+        Check(counts.Count == 8 && DrinkRolls.Tickets == 10000, "Exact 10,000-ticket lottery");
+        Check(!counts.ContainsKey(Drink.Sunshine), "Sunshine disabled at 0%");
+        foreach (Drink drink in new[] { Drink.Scp207, Drink.Ahead, Drink.QiaoLeZi, Drink.SixtySeven, Drink.Vodka,
+            Drink.CompoundV, Drink.Meteor, Drink.Jiahao })
+            Check(counts[drink] == 1250, $"{drink} 12.5%");
         foreach (int invalid in new[] { -1, DrinkRolls.Tickets })
         {
             bool rejected = false;

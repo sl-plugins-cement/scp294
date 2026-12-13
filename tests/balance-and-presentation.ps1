@@ -1,4 +1,4 @@
-param($Context)
+﻿param($Context)
 # Standard tier: public commands configure/grant buffs; native E and Mouse0/Mouse1 acquire and consume bottles.
 function Read-Effects {
     $reply=(Invoke-LabServer "/scp294fixture effects $actorId") -join "`n"
@@ -108,7 +108,7 @@ if ($qlz.cardiac -ne 0 -or $qlz.movement -ne 80) { throw '0% cardiac branch/conf
 $null=Invoke-LabServer "/scp294 buff clear $actorId"
 Grant 'jiahao' 'random 8'
 $jiahao=Read-Effects
-if ($jiahao.scp207 -ne 3 -or (@(Observe -ClientsOnly)[0].role -eq 'Spectator')) { throw '100% Jiahao success branch failed' }
+if ($jiahao.scp207 -ne 1 -or (@(Observe -ClientsOnly)[0].role -eq 'Spectator')) { throw '100% Jiahao success branch failed' }
 $null=Invoke-LabInput @{id='configured-jiahao-success';frames=240;capture=$true;audio=$true;expectAudio=$true}
 $null=Invoke-LabServer "/scp294 buff clear $actorId"
 $cleaned=Read-Effects

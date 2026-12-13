@@ -28,6 +28,7 @@ public sealed class QlzPlugin : Plugin<Config>
 
     private DrinkRolls lottery = null!;
     private readonly Dictionary<ushort, Drink> drinks = new();
+    private readonly HashSet<ushort> dispensedBottles = new();
     private readonly Dictionary<int, float> nextUse = new();
     private readonly LifeBottleQuota bottleQuota = new();
     private readonly ReinforcementForces forces = new();
@@ -35,6 +36,7 @@ public sealed class QlzPlugin : Plugin<Config>
     private readonly Dictionary<int, BuffState> buffs = new();
     private DrinkMachineModel? machine;
     private CabinetAudio? cabinetAudio;
+    private bool machineShattered;
     private CoroutineHandle tick;
     private float spawnAt = float.PositiveInfinity;
 
@@ -54,6 +56,7 @@ public sealed class QlzPlugin : Plugin<Config>
         public string HolderName = string.Empty;
         public bool Restoring;
         public bool QiaoLeZiCardiac;
+        public bool JiahaoFallbackEffects;
         public AhpProcess? Ahp;
         public bool AheadDebuffApplied;
         public int LifeId;
@@ -83,6 +86,7 @@ public sealed class QlzPlugin : Plugin<Config>
         PlayerEvents.SearchingToy += OnSearchingToy;
         PlayerEvents.SearchedToy += OnSearchedToy;
         PlayerEvents.UsingItem += OnUsingItem;
+        PlayerEvents.UsedItem += OnUsedItem;
         PlayerEvents.ChangingItem += OnChangingItem;
         PlayerEvents.DroppingItem += OnDroppingItem;
         PlayerEvents.Hurting += OnHurting;
@@ -109,6 +113,7 @@ public sealed class QlzPlugin : Plugin<Config>
         PlayerEvents.SearchingToy -= OnSearchingToy;
         PlayerEvents.SearchedToy -= OnSearchedToy;
         PlayerEvents.UsingItem -= OnUsingItem;
+        PlayerEvents.UsedItem -= OnUsedItem;
         PlayerEvents.ChangingItem -= OnChangingItem;
         PlayerEvents.DroppingItem -= OnDroppingItem;
         PlayerEvents.Hurting -= OnHurting;
@@ -137,14 +142,49 @@ public sealed class QlzPlugin : Plugin<Config>
         panel?.Dispose();
         panel = null;
         drinks.Clear();
+        dispensedBottles.Clear();
         buffs.Clear();
         nextUse.Clear();
         bottleQuota.Reset();
         Instance = null;
     }
 
+    /// <summary>
+    /// Another plugin's scripted event breaks the cabinet: its music stops, its undrunk bottles are reclaimed, and it
+    /// stays broken (or never spawns) for the rest of the round. Called by ReinforcementsSystem when Strike Group II lands.
+    /// </summary>
+    public void ShatterCabinets()
+    {
+        if (machineShattered) return;
+        machineShattered = true;
+        spawnAt = float.PositiveInfinity;
+        cabinetAudio?.Dispose();
+        cabinetAudio = null;
+        ReclaimDispensedBottles();
+        if (machine == null || machine.IsDestroyed) return;
+        machine.Shatter();
+        Logger.Info("[SCP-294] Cabinet shattered by another plugin.");
+    }
+
+    private void ReclaimDispensedBottles()
+    {
+        // 序列号随瓶子转手、掉落而保留，只回收机器实际发出的那一瓶。
+        bool FromCabinet(Item item) => item.Type == ItemType.SCP207 && dispensedBottles.Contains(item.Serial);
+        foreach (Player player in Player.List)
+        {
+            if (player.CurrentItem is { } held && FromCabinet(held)) ClearItemHud(player);
+            foreach (Item bottle in player.Items.Where(FromCabinet).ToArray())
+                player.RemoveItem(bottle);
+        }
+        foreach (Pickup bottle in Pickup.List.Where(p => p.Type == ItemType.SCP207 && dispensedBottles.Contains(p.Serial)).ToArray())
+            bottle.Destroy();
+        dispensedBottles.Clear();
+        drinks.Clear();
+    }
+
     internal string SpawnCommand()
     {
+        if (machineShattered) return "SCP-294 饮料机已损毁，本回合无法重新生成。";
         SpawnMachine();
         return machine == null ? "SCP-294 饮料机生成失败。" : $"SCP-294 饮料机已生成：{machine.Position}";
     }
@@ -194,12 +234,14 @@ public sealed class QlzPlugin : Plugin<Config>
 
     private void OnRoundStarted()
     {
+        machineShattered = false;
         bottleQuota.Reset();
         ClearMachine();
         spawnAt = Config!.SpawnOnRoundStart ? Time.realtimeSinceStartup + Math.Max(0f, Config.SpawnDelay) : float.PositiveInfinity;
     }
     private void OnRoundReset()
     {
+        machineShattered = false;
         spawnAt = float.PositiveInfinity;
         foreach (BuffState state in buffs.Values) state.Music?.Stop();
         JiahaoAudio.StopAll();
@@ -207,7 +249,7 @@ public sealed class QlzPlugin : Plugin<Config>
             if (buffs.TryGetValue(player.PlayerId, out BuffState state) && player.LifeId == state.LifeId)
                 RestoreBase(player, state);
         Hints.ClearAll();
-        ClearMachine(); buffs.Clear(); drinks.Clear(); nextUse.Clear();
+        ClearMachine(); buffs.Clear(); drinks.Clear(); dispensedBottles.Clear(); nextUse.Clear();
         bottleQuota.Reset();
     }
 
@@ -258,7 +300,7 @@ public sealed class QlzPlugin : Plugin<Config>
             return;
         }
         Drink drink = lottery.Pick(UnityEngine.Random.Range(0, DrinkRolls.Tickets));
-        if (drink == Drink.Sunshine && forces.TryGrantSunshine(player))
+        if (drink == Drink.Sunshine && TryDispenseSunshine(player))
         {
             bottleQuota.RecordReceived(player.PlayerId, player.LifeId);
             nextUse[player.PlayerId] = now + Config!.PersonalCooldown;
@@ -274,6 +316,7 @@ public sealed class QlzPlugin : Plugin<Config>
             return;
         }
         // Ordinary bottles remain entirely native, including use, healing and stacking.
+        dispensedBottles.Add(item.Serial);
         if (drink != Drink.Scp207) drinks[item.Serial] = drink;
         bottleQuota.RecordReceived(player.PlayerId, player.LifeId);
         nextUse[player.PlayerId] = now + Config!.PersonalCooldown;
@@ -281,6 +324,19 @@ public sealed class QlzPlugin : Plugin<Config>
         Notice(player, $"<color=#FFD447>你获得了：{DrinkName(drink)}</color>\n<color=#CCCCCC>{DrinkIntro(drink)}{heldIntro}</color>");
         Logger.Info($"[SCP-294?] {player.Nickname} received {drink} serial={item.Serial}.");
     }
+
+    private bool TryDispenseSunshine(Player player)
+    {
+        // 增援插件同步发放阳光饮料，但只返回成功标志。发放前已有的瓶子不属于这次领取。
+        var existing = new HashSet<ushort>(player.Items.Select(item => item.Serial));
+        if (!forces.TryGrantSunshine(player)) return false;
+        foreach (Item item in player.Items)
+            if (item.Type == ItemType.SCP207 && !existing.Contains(item.Serial))
+                dispensedBottles.Add(item.Serial);
+        return true;
+    }
+
+    private void OnUsedItem(PlayerUsedItemEventArgs ev) => dispensedBottles.Remove(ev.UsableItem.Serial);
 
     private void OnSearchedToy(PlayerSearchedToyEventArgs ev)
     {
@@ -302,7 +358,7 @@ public sealed class QlzPlugin : Plugin<Config>
         return false;
     }
 
-    private bool IsMachine(InteractableToy target) => machine != null && !machine.IsDestroyed && target.Base == machine.Target.Base;
+    private bool IsMachine(InteractableToy target) => !machineShattered && machine != null && !machine.IsDestroyed && target.Base == machine.Target.Base;
 
     private void OnSearchingToy(PlayerSearchingToyEventArgs ev)
     {
@@ -336,6 +392,7 @@ public sealed class QlzPlugin : Plugin<Config>
         ev.IsAllowed = false;
         Player player = ev.Player;
         if (!player.IsAlive) return;
+        dispensedBottles.Remove(ev.UsableItem.Serial);
         drinks.Remove(ev.UsableItem.Serial);
         player.RemoveItem(ev.UsableItem);
         ClearItemHud(player);
@@ -473,9 +530,17 @@ public sealed class QlzPlugin : Plugin<Config>
         }
         BuffState state = Capture(player, Drink.Jiahao, duration);
         state.HolderName = player.Nickname;
-        player.EnableEffect<CustomPlayerEffects.Scp1853>(3, duration, false);
-        player.EnableEffect<CustomPlayerEffects.Scp207>(3, duration, false);
-        state.Music = JiahaoAudio.Start(player, MusicPath, Config!.JiahaoMusicRadius, Config.JiahaoMusicVolume);
+        // With the Jiahao plugin installed, the drink is a slightly weaker temporary Jiahao without extra 1853/207 stacks.
+        // Without it (or with lending disabled), fall back to mild SCP-1853/207 stacks and the drink's own track.
+        bool granted = JiahaoAbilities.TryGrant(player, Config!.JiahaoAbilitiesDuration, out bool playing);
+        if (!granted)
+        {
+            state.JiahaoFallbackEffects = true;
+            player.EnableEffect<CustomPlayerEffects.Scp1853>(1, duration, false);
+            player.EnableEffect<CustomPlayerEffects.Scp207>(1, duration, false);
+        }
+        if (!playing)
+            state.Music = JiahaoAudio.Start(player, MusicPath, Config.JiahaoMusicRadius, Config.JiahaoMusicVolume);
         GlobalNotice("<color=#FFD700><b>那个男人？</b></color>\n<color=#D8C8F0>难道又重出江湖了吗</color>", 5f);
     }
 
@@ -498,6 +563,7 @@ public sealed class QlzPlugin : Plugin<Config>
             if (item is FirearmItem firearm)
             {
                 if (state.ModifiedWeapons.Contains(firearm.Serial)) continue;
+                if (forces.IsLacunaEscapeRevolver(player, firearm)) continue;
                 if (!WeaponAmmo67.TryFill(firearm)) continue;
                 state.ModifiedWeapons.Add(firearm.Serial);
                 if (WeaponAmmo67.UsesVirtualMagazine(firearm)) state.VirtualMagazines[firearm.Serial] = new VirtualMagazine();
@@ -509,7 +575,8 @@ public sealed class QlzPlugin : Plugin<Config>
     private void OnReloadedWeapon(PlayerReloadedWeaponEventArgs ev)
     {
         if (buffs.TryGetValue(ev.Player.PlayerId, out BuffState state) && state.Drink == Drink.SixtySeven &&
-            state.EndAt > Time.realtimeSinceStartup && ev.FirearmItem != null)
+            state.EndAt > Time.realtimeSinceStartup && ev.FirearmItem != null &&
+            !forces.IsLacunaEscapeRevolver(ev.Player, ev.FirearmItem))
         {
             // LabAPI raises ReloadedWeapon before clearing the native reload flag.
             if (WeaponAmmo67.TryFill(ev.FirearmItem, reloadCompleted: true))
@@ -555,24 +622,6 @@ public sealed class QlzPlugin : Plugin<Config>
     private void OnHurting(PlayerHurtingEventArgs ev)
     {
         if (!ev.IsAllowed) return;
-        if (buffs.TryGetValue(ev.Player.PlayerId, out BuffState victim) && victim.Drink == Drink.Jiahao &&
-            victim.EndAt > Time.realtimeSinceStartup && ev.Player.LifeId == victim.LifeId &&
-            ev.DamageHandler is StandardDamageHandler damage && damage.Damage != 0 &&
-            (damage is FirearmDamageHandler || ev.Attacker?.IsSCP == true || damage is ScpDamageHandler))
-        {
-            // This LabAPI build ignores replacement handlers and applies the original.
-            // Mutate it in place and neutralize headshot/effect multipliers before native
-            // armor processing, which can only further reduce the one-point attack.
-            damage.Hitbox = HitboxType.Body;
-            float multiplier = 1f;
-            foreach (var effect in ev.Player.ReferenceHub.playerEffectsController.AllEffects)
-                if (effect is CustomPlayerEffects.IDamageModifierEffect modifier && modifier.DamageModifierActive)
-                    multiplier *= modifier.GetDamageModifier(1f, damage, HitboxType.Body);
-            damage.Damage = multiplier > 0f ? 1f / multiplier : 0f;
-            if (ev.Attacker != null)
-                Notice(ev.Attacker, "<color=#D8C8F0>雕虫小记，不可伤</color><color=#FFD700><b>神</b></color><color=#D8C8F0>分毫</color>", 3f);
-            return;
-        }
         if (ev.Attacker == null || !buffs.TryGetValue(ev.Attacker.PlayerId, out BuffState state) || state.Drink != Drink.Ahead ||
             state.AheadDebuffApplied || state.EndAt <= Time.realtimeSinceStartup || ev.DamageHandler is not FirearmDamageHandler firearm)
             return;
@@ -581,10 +630,11 @@ public sealed class QlzPlugin : Plugin<Config>
 
     private void OnUpdatingEffect(PlayerEffectUpdatingEventArgs ev)
     {
-        if (ev.Intensity == 0 || !buffs.TryGetValue(ev.Player.PlayerId, out BuffState state) || state.Restoring || state.Drink != Drink.Jiahao ||
+        if (ev.Intensity == 0 || !buffs.TryGetValue(ev.Player.PlayerId, out BuffState state) || state.Restoring ||
+            state.Drink != Drink.Jiahao || !state.JiahaoFallbackEffects ||
             state.EndAt <= Time.realtimeSinceStartup || ev.Player.LifeId != state.LifeId) return;
-        if (ev.Effect is CustomPlayerEffects.Scp1853) ev.Intensity = 3;
-        // Native 1853 + 207 creates poison. Protect this deliberately combined drink from
+        if (ev.Effect is CustomPlayerEffects.Scp1853) ev.Intensity = 1;
+        // Native 1853 + 207 creates poison. Protect the standalone fallback drink from
         // that automatic conflict, without deleting poison the player already had.
         if (ev.Effect is CustomPlayerEffects.Poisoned) ev.IsAllowed = false;
     }
@@ -707,7 +757,7 @@ public sealed class QlzPlugin : Plugin<Config>
                 || state.Drink == Drink.CompoundV && (pair.Key is CustomPlayerEffects.MovementBoost || state.Timeline!.Backlash &&
                     (pair.Key is CustomPlayerEffects.Burned || pair.Key is CustomPlayerEffects.Slowness || pair.Key is CustomPlayerEffects.Concussed))
                 || state.Drink == Drink.Meteor && (pair.Key is CustomPlayerEffects.MovementBoost || pair.Key is CustomPlayerEffects.Scp207)
-                || state.Drink == Drink.Jiahao && (pair.Key is CustomPlayerEffects.Scp1853 || pair.Key is CustomPlayerEffects.Scp207 || pair.Key is CustomPlayerEffects.Poisoned);
+                || state.Drink == Drink.Jiahao && state.JiahaoFallbackEffects && (pair.Key is CustomPlayerEffects.Scp1853 || pair.Key is CustomPlayerEffects.Scp207 || pair.Key is CustomPlayerEffects.Poisoned);
             if (!modified) continue;
             float left = pair.Value.EndAt - Time.realtimeSinceStartup;
             pair.Key.ServerSetState(left > 0 ? pair.Value.Intensity : (byte)0, float.IsPositiveInfinity(left) ? 0f : Math.Max(0f, left));
