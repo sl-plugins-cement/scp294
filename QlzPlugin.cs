@@ -650,14 +650,22 @@ public sealed class QlzPlugin : Plugin<Config>
         if (player.IsAlive) player.Kill("美味流星：燃尽了，化作一场自爆");
     }
 
+    private readonly HashSet<int> itemHudShown = new();
+    private readonly HashSet<int> buffHudShown = new();
+    private readonly List<KeyValuePair<int, BuffState>> buffsScratch = new();
+
     private IEnumerator<float> Tick()
     {
         float nextHudUpdate = 0f;
         while (true)
         {
             float now = Time.realtimeSinceStartup;
-            CommitVirtualRefills();
-            if (now < nextHudUpdate) { yield return Timing.WaitForOneFrame; continue; }
+            if (buffs.Count > 0) CommitVirtualRefills();
+            if (now < nextHudUpdate)
+            {
+                yield return buffs.Count > 0 ? Timing.WaitForOneFrame : Timing.WaitForSeconds(0.1f);
+                continue;
+            }
             nextHudUpdate = now + 0.1f;
             Hints.Tick(now);
             if (now >= spawnAt)
@@ -665,62 +673,85 @@ public sealed class QlzPlugin : Plugin<Config>
                 spawnAt = float.PositiveInfinity;
                 if (Round.IsRoundInProgress) SpawnMachine();
             }
-            foreach (Player player in Player.ReadyList)
+            if (drinks.Count > 0 || itemHudShown.Count > 0 || buffHudShown.Count > 0)
             {
-                if (!player.IsAlive) { ClearItemHud(player); ClearBuffHud(player); continue; }
-                UpdateItemHud(player);
-                if (!buffs.ContainsKey(player.PlayerId)) ClearBuffHud(player);
+                foreach (Player player in Player.Dictionary.Values)
+                {
+                    if (!player.IsDummy && (!player.IsPlayer || !player.IsReady)) continue;
+                    int pid = player.PlayerId;
+                    if (!player.IsAlive)
+                    {
+                        if (itemHudShown.Remove(pid)) ClearItemHud(player);
+                        if (buffHudShown.Remove(pid)) ClearBuffHud(player);
+                        continue;
+                    }
+                    if (drinks.Count > 0 || itemHudShown.Contains(pid))
+                        UpdateItemHud(player);
+                    if (buffHudShown.Contains(pid) && !buffs.ContainsKey(pid))
+                    {
+                        buffHudShown.Remove(pid);
+                        ClearBuffHud(player);
+                    }
+                }
             }
-            foreach (var pair in buffs.ToArray())
+            if (buffs.Count > 0)
             {
-                Player? player = Player.Get(pair.Key);
-                BuffState state = pair.Value;
-                if (player == null || !player.IsAlive || player.LifeId != state.LifeId)
+                buffsScratch.Clear();
+                foreach (var pair in buffs) buffsScratch.Add(pair);
+                for (int i = 0; i < buffsScratch.Count; i++)
                 {
-                    state.Music?.Stop();
-                    if (player != null) Hints.Clear(player);
-                    buffs.Remove(pair.Key);
-                    continue;
+                    var pair = buffsScratch[i];
+                    Player? player = Player.Get(pair.Key);
+                    BuffState state = pair.Value;
+                    if (player == null || !player.IsAlive || player.LifeId != state.LifeId)
+                    {
+                        state.Music?.Stop();
+                        if (player != null) Hints.Clear(player);
+                        buffs.Remove(pair.Key);
+                        buffHudShown.Remove(pair.Key);
+                        continue;
+                    }
+                    if (state.Drink == Drink.SixtySeven && state.EndAt > now)
+                        SetAmmoTo67(player, state);
+                    state.Music?.Follow(player);
+                    if (state.Drink == Drink.CompoundV && state.Timeline!.TryStartBacklash(now, Config!.CompoundVBacklashDuration))
+                    {
+                        state.EndAt = state.Timeline.EndAt;
+                        player.DisableEffect<CustomPlayerEffects.MovementBoost>();
+                        float left = Math.Max(0.01f, state.EndAt - now);
+                        player.EnableEffect<CustomPlayerEffects.Burned>(1, left, false);
+                        player.EnableEffect<CustomPlayerEffects.Slowness>(Config.CompoundVBacklashSlowness, left, false);
+                        player.EnableEffect<CustomPlayerEffects.Concussed>(1, left, false);
+                        Notice(player, "<color=#FF7777>体验卡到期，5号化合物开始反噬了！</color>");
+                    }
+                    if (state.Drink == Drink.Meteor && (state.EndAt <= now || state.Motion!.ShouldExplode(now, player.Velocity.magnitude, Config!.MeteorStillSeconds)))
+                    {
+                        ExplodeMeteor(player, state);
+                        continue;
+                    }
+                    if (state.Drink == Drink.Ahead && state.Timeline!.TryStartBacklash(now, Math.Max(0f, Config!.AheadBacklashDuration)))
+                    {
+                        player.DisableEffect<CustomPlayerEffects.MovementBoost>();
+                        state.EndAt = state.Timeline.EndAt;
+                        player.EnableEffect<CustomPlayerEffects.Slowness>(Math.Min((byte)100, Config.AheadBacklashSlownessPercent), Math.Max(0.01f, state.EndAt - now), false);
+                        player.MaxHealth = Math.Max(1f, state.BaseMaxHealth * Math.Max(1, SafePercent(Config.AheadBacklashMaxHealthPercent, 100, 80)) / 100);
+                        player.Health = Math.Min(player.Health, player.MaxHealth);
+                        state.AheadDebuffApplied = true;
+                        ClearBuffHud(player);
+                        Notice(player, "<color=#FF7777>你被GOC卡脖子了（悲</color>");
+                    }
+                    if (state.EndAt <= now)
+                    {
+                        RestoreBase(player, state);
+                        buffs.Remove(pair.Key);
+                        ClearBuffHud(player);
+                        Notice(player, $"<color=#CCCCCC>{DrinkName(state.Drink)}效果已结束</color>", 3f);
+                    }
+                    else UpdateBuffHud(player, state, now);
                 }
-                if (state.Drink == Drink.SixtySeven && state.EndAt > now)
-                    SetAmmoTo67(player, state);
-                state.Music?.Follow(player);
-                if (state.Drink == Drink.CompoundV && state.Timeline!.TryStartBacklash(now, Config!.CompoundVBacklashDuration))
-                {
-                    state.EndAt = state.Timeline.EndAt;
-                    player.DisableEffect<CustomPlayerEffects.MovementBoost>();
-                    float left = Math.Max(0.01f, state.EndAt - now);
-                    player.EnableEffect<CustomPlayerEffects.Burned>(1, left, false);
-                    player.EnableEffect<CustomPlayerEffects.Slowness>(Config.CompoundVBacklashSlowness, left, false);
-                    player.EnableEffect<CustomPlayerEffects.Concussed>(1, left, false);
-                    Notice(player, "<color=#FF7777>体验卡到期，5号化合物开始反噬了！</color>");
-                }
-                if (state.Drink == Drink.Meteor && (state.EndAt <= now || state.Motion!.ShouldExplode(now, player.Velocity.magnitude, Config!.MeteorStillSeconds)))
-                {
-                    ExplodeMeteor(player, state);
-                    continue;
-                }
-                if (state.Drink == Drink.Ahead && state.Timeline!.TryStartBacklash(now, Math.Max(0f, Config!.AheadBacklashDuration)))
-                {
-                    player.DisableEffect<CustomPlayerEffects.MovementBoost>();
-                    state.EndAt = state.Timeline.EndAt;
-                    player.EnableEffect<CustomPlayerEffects.Slowness>(Math.Min((byte)100, Config.AheadBacklashSlownessPercent), Math.Max(0.01f, state.EndAt - now), false);
-                    player.MaxHealth = Math.Max(1f, state.BaseMaxHealth * Math.Max(1, SafePercent(Config.AheadBacklashMaxHealthPercent, 100, 80)) / 100);
-                    player.Health = Math.Min(player.Health, player.MaxHealth);
-                    state.AheadDebuffApplied = true;
-                    ClearBuffHud(player);
-                    Notice(player, "<color=#FF7777>你被GOC卡脖子了（悲</color>");
-                }
-                if (state.EndAt <= now)
-                {
-                    RestoreBase(player, state);
-                    buffs.Remove(pair.Key);
-                    ClearBuffHud(player);
-                    Notice(player, $"<color=#CCCCCC>{DrinkName(state.Drink)}效果已结束</color>", 3f);
-                }
-                else UpdateBuffHud(player, state, now);
+                buffsScratch.Clear();
             }
-            yield return Timing.WaitForOneFrame;
+            yield return buffs.Count > 0 ? Timing.WaitForOneFrame : Timing.WaitForSeconds(0.1f);
         }
     }
 
@@ -786,7 +817,12 @@ public sealed class QlzPlugin : Plugin<Config>
     private void UpdateItemHud(Player player)
     {
         Item? item = player.CurrentItem;
-        if (item == null || !drinks.TryGetValue(item.Serial, out Drink drink)) { ClearItemHud(player); return; }
+        if (item == null || !drinks.TryGetValue(item.Serial, out Drink drink))
+        {
+            if (itemHudShown.Remove(player.PlayerId)) ClearItemHud(player);
+            return;
+        }
+        itemHudShown.Add(player.PlayerId);
         float y = Config!.ItemHintY;
         Hints.Show(player, "item-name", $"<color=#FFD447>{DrinkName(drink)}</color>", y, 26, 0f);
         Hints.Show(player, "item-intro", $"<color=#C8D3E0>{DrinkIntro(drink)}</color>", y + 38f, 22, 0f);
@@ -799,6 +835,7 @@ public sealed class QlzPlugin : Plugin<Config>
     private void UpdateBuffHud(Player player, BuffState state, float now)
     {
         if (panel == null) return;
+        buffHudShown.Add(player.PlayerId);
         string phase = state.AheadDebuffApplied ? "（反噬）" :
             state.Drink == Drink.QiaoLeZi ? (state.QiaoLeZiCardiac ? "（心脏骤停）" : "（加速）") :
             state.Drink == Drink.CompoundV && state.Timeline?.Backlash == true ? "（反噬）" : string.Empty;
@@ -810,12 +847,17 @@ public sealed class QlzPlugin : Plugin<Config>
             Seconds = Math.Max(0f, state.EndAt - now), Detail = ammo,
         }, out _);
     }
-    private void ClearBuffHud(Player player) => panel?.ClearStatus(player, "drink");
+    private void ClearBuffHud(Player player)
+    {
+        buffHudShown.Remove(player.PlayerId);
+        panel?.ClearStatus(player, "drink");
+    }
 
     private void OnLeft(PlayerLeftEventArgs ev)
     {
         if (buffs.TryGetValue(ev.Player.PlayerId, out BuffState state)) state.Music?.Stop();
         Hints.Clear(ev.Player); buffs.Remove(ev.Player.PlayerId); nextUse.Remove(ev.Player.PlayerId);
+        itemHudShown.Remove(ev.Player.PlayerId); buffHudShown.Remove(ev.Player.PlayerId);
         bottleQuota.Forget(ev.Player.PlayerId);
     }
     private void OnServerRoleSet(ReferenceHub hub, RoleTypeId newRole, RoleChangeReason reason)

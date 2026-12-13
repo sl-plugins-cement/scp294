@@ -93,7 +93,7 @@ internal sealed class CabinetAudio : IDisposable
         return packets;
     }
 
-    internal bool CanHear(Player player)
+    internal bool CanHear(Player player, Vector3 speakerPos, float maxDistSq)
     {
         if (disposed || speaker.IsDestroyed || speaker.Volume <= 0f || player.IsHost || player.IsDummy ||
             player.ConnectionToClient == null || !player.IsPlayer || !player.IsReady) return false;
@@ -107,35 +107,58 @@ internal sealed class CabinetAudio : IDisposable
             if (!scp079.SubroutineModule.TryGetSubroutine<Scp079CurrentCameraSync>(out var sync) || !sync.TryGetCurrentCamera(out var selected)) return false;
             camera = selected.CameraPosition;
         }
-        return (camera - speaker.Position).sqrMagnitude < speaker.MaxDistance * speaker.MaxDistance;
+        return (camera - speakerPos).sqrMagnitude < maxDistSq;
     }
+
+    internal bool CanHear(Player player) => CanHear(player, speaker.Position, speaker.MaxDistance * speaker.MaxDistance);
 
     private IEnumerator<float> Transmit()
     {
         byte[][] packets = Clip.Value;
         double started = NetworkTime.time;
         long nextFrame = 0;
+        double nextListenerScan = 0d;
         while (!disposed && !speaker.IsDestroyed)
         {
+            double now = NetworkTime.time;
             // Preserve the shared song position with no listeners. Bound catch-up after a
             // server stall so old music never bursts across the network or fills client buffers.
-            long currentFrame = Math.Max(0, (long)((NetworkTime.time - started) / FrameSeconds));
+            long currentFrame = Math.Max(0, (long)((now - started) / FrameSeconds));
             nextFrame = Math.Max(nextFrame, currentFrame - 1);
-            listeners.Clear();
-            foreach (Player player in Player.List)
-                if (CanHear(player)) listeners.Add(player);
-            while (nextFrame <= currentFrame)
+            if (now >= nextListenerScan)
             {
-                byte[] data = packets[(int)(nextFrame++ % packets.Length)];
-                var message = new AudioMessage(speaker.ControllerId, data, data.Length);
-                foreach (Player player in listeners)
+                nextListenerScan = now + 0.25d;
+                listeners.Clear();
+                if (speaker.Volume > 0f)
                 {
-                    player.Connection.Send(message);
-                    PacketsSent++;
-                    PayloadBytesSent += data.Length;
+                    Vector3 speakerPos = speaker.Position;
+                    float maxDist = speaker.MaxDistance;
+                    float maxDistSq = maxDist * maxDist;
+                    foreach (Player player in Player.Dictionary.Values)
+                        if (CanHear(player, speakerPos, maxDistSq)) listeners.Add(player);
                 }
             }
-            yield return Timing.WaitForOneFrame;
+            if (listeners.Count == 0)
+            {
+                nextFrame = currentFrame + 1;
+            }
+            else
+            {
+                while (nextFrame <= currentFrame)
+                {
+                    byte[] data = packets[(int)(nextFrame++ % packets.Length)];
+                    var message = new AudioMessage(speaker.ControllerId, data, data.Length);
+                    for (int i = 0; i < listeners.Count; i++)
+                    {
+                        Player player = listeners[i];
+                        if (player.IsDestroyed || player.Connection == null) continue;
+                        player.Connection.Send(message);
+                        PacketsSent++;
+                        PayloadBytesSent += data.Length;
+                    }
+                }
+            }
+            yield return Timing.WaitForSeconds(0.05f);
         }
     }
 

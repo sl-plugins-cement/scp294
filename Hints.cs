@@ -16,12 +16,17 @@ internal static class Hints
         public object Display = null!;
         public object Hint = null!;
         public string Text = string.Empty;
+        public float X;
+        public float Y;
+        public int FontSize;
+        public string Alignment = string.Empty;
         public float ExpiresAt;
     }
     private static readonly Dictionary<(Player Player, string Id), Entry> Active = new();
+    private static readonly List<(Player Player, string Id)> ExpiredScratch = new();
     private static Type? hintType;
     private static MethodInfo? getDisplay, add, remove;
-    private static PropertyInfo? textProperty;
+    private static PropertyInfo? textProperty, xProperty, yProperty, fontSizeProperty, alignmentProperty;
     private static bool ready, failed, warned;
 
     // Zero lifetime is only for persistent HUD rows, removed explicitly by their owner.
@@ -40,33 +45,38 @@ internal static class Hints
             var key = (player, id);
             if (Active.TryGetValue(key, out Entry? entry))
             {
-                if (entry.Text != text)
+                if (!string.Equals(entry.Text, text, StringComparison.Ordinal))
                 {
                     textProperty!.SetValue(entry.Hint, text);
                     entry.Text = text;
                 }
                 entry.ExpiresAt = lifetime > 0 ? Time.realtimeSinceStartup + lifetime : float.PositiveInfinity;
-                Set(entry.Hint, "XCoordinate", x);
-                Set(entry.Hint, "YCoordinate", y);
-                Set(entry.Hint, "FontSize", fontSize);
-                SetEnum(entry.Hint, "Alignment", alignment);
+                if (!entry.X.Equals(x)) { xProperty!.SetValue(entry.Hint, x); entry.X = x; }
+                if (!entry.Y.Equals(y)) { yProperty!.SetValue(entry.Hint, y); entry.Y = y; }
+                if (entry.FontSize != fontSize) { fontSizeProperty!.SetValue(entry.Hint, fontSize); entry.FontSize = fontSize; }
+                if (!string.Equals(entry.Alignment, alignment, StringComparison.Ordinal))
+                {
+                    alignmentProperty!.SetValue(entry.Hint, Enum.Parse(alignmentProperty.PropertyType, alignment));
+                    entry.Alignment = alignment;
+                }
                 return;
             }
             object display = getDisplay!.Invoke(null, new object[] { player.ReferenceHub })!;
             object hint = Activator.CreateInstance(hintType!)!;
             Set(hint, "Id", "qlz." + id);
-            Set(hint, "Text", text);
-            Set(hint, "XCoordinate", x);
-            Set(hint, "YCoordinate", y);
-            Set(hint, "FontSize", fontSize);
+            textProperty!.SetValue(hint, text);
+            xProperty!.SetValue(hint, x);
+            yProperty!.SetValue(hint, y);
+            fontSizeProperty!.SetValue(hint, fontSize);
             Set(hint, "LineHeight", 6f);
-            SetEnum(hint, "Alignment", alignment);
+            alignmentProperty!.SetValue(hint, Enum.Parse(alignmentProperty.PropertyType, alignment));
             SetEnum(hint, "YCoordinateAlign", "Top");
             SetEnum(hint, "SyncSpeed", "Fast");
             add!.Invoke(display, new[] { hint, Group });
             Active[key] = new Entry
             {
                 Display = display, Hint = hint, Text = text,
+                X = x, Y = y, FontSize = fontSize, Alignment = alignment,
                 ExpiresAt = lifetime > 0 ? Time.realtimeSinceStartup + lifetime : float.PositiveInfinity,
             };
         }
@@ -79,8 +89,14 @@ internal static class Hints
 
     public static void Tick(float now)
     {
-        foreach (var pair in Active.Where(p => p.Value.ExpiresAt <= now).ToArray())
-            Remove(pair.Key.Player, pair.Key.Id);
+        if (Active.Count == 0) return;
+        ExpiredScratch.Clear();
+        foreach (var pair in Active)
+            if (pair.Value.ExpiresAt <= now) ExpiredScratch.Add(pair.Key);
+        if (ExpiredScratch.Count == 0) return;
+        for (int i = 0; i < ExpiredScratch.Count; i++)
+            Remove(ExpiredScratch[i].Player, ExpiredScratch[i].Id);
+        ExpiredScratch.Clear();
     }
     public static void Remove(Player player, string id)
     {
@@ -131,7 +147,12 @@ internal static class Hints
             add = display.GetMethod("AddHint", new[] { abstractHint, typeof(string) });
             remove = display.GetMethod("RemoveHint", new[] { abstractHint, typeof(string) });
             textProperty = abstractHint.GetProperty("Text");
-            ready = getDisplay != null && add != null && remove != null && textProperty != null;
+            xProperty = hintType.GetProperty("XCoordinate");
+            yProperty = hintType.GetProperty("YCoordinate");
+            fontSizeProperty = hintType.GetProperty("FontSize");
+            alignmentProperty = hintType.GetProperty("Alignment");
+            ready = getDisplay != null && add != null && remove != null && textProperty != null
+                && xProperty != null && yProperty != null && fontSizeProperty != null && alignmentProperty != null;
             failed = !ready;
             if (failed) Warn("HSM 版本不兼容，暂时仅显示原生短提示。");
             return ready;
