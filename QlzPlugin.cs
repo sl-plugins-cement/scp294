@@ -257,6 +257,8 @@ public sealed class QlzPlugin : Plugin<Config>
     {
         ClearMachine();
         Vector3 position = Config!.MachinePosition;
+        // Preserve custom positions. Migrate only the exact default from the previous Surface.
+        if (position.Equals(new Vector3(63f, 292f, -51f))) position = new Config().MachinePosition;
         Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
         try { machine = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale); }
         catch (Exception ex)

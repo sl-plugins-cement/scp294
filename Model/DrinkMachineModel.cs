@@ -36,8 +36,20 @@ namespace Qlz.Model
         {
             // Keep existing machine_scale: 10 configurations at the authored two-metre size.
             float scale = float.IsNaN(legacyScale) || float.IsInfinity(legacyScale) ? 1f : Mathf.Clamp(legacyScale / 10f, 0.1f, 5f);
-            if (Physics.Raycast(position + Vector3.up * 2f, Vector3.down, out RaycastHit floor, 12f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) position.y = floor.point.y + 0.015f;
+            float nearest = float.PositiveInfinity;
+            int invisible = LayerMask.NameToLayer("InvisibleCollider");
+            foreach (var hit in Physics.RaycastAll(position + Vector3.up * 1.5f, Vector3.down, 4f,
+                         PlayerRoles.FirstPersonControl.FpcStateProcessor.Mask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.distance >= nearest || hit.normal.y < .7f || hit.collider.gameObject.layer == invisible ||
+                    hit.collider.GetComponentInParent<ReferenceHub>() != null ||
+                    hit.collider.GetComponentInParent<AdminToys.AdminToyBase>() != null ||
+                    (hit.rigidbody != null && !hit.rigidbody.isKinematic)) continue;
+                nearest = hit.distance;
+                position.y = hit.point.y + .015f;
+            }
+            if (float.IsPositiveInfinity(nearest))
+                throw new InvalidOperationException($"No supported floor at {position:F2}.");
             var model = new DrinkMachineModel();
             try
             {
