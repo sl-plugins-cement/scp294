@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Qlz;
@@ -32,8 +33,10 @@ internal static class Program
         quota.Reset();
         Check(quota.CanReceive(1, 101) && quota.CanReceive(2, 200), "回合重置清理所有额度");
 
-        // Compare every code default to the supplied YAML, including vectors and layout.
-        var yaml = new Dictionary<string, string>();
+        // config.yml is the blank operational template: its keys are exactly OperationalConfig's, nested vectors included.
+        static string Snake(string name) =>
+            Regex.Replace(Regex.Replace(name, "([A-Z])([A-Z][a-z])", "$1_$2"), "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant();
+        var yaml = new List<string>();
         string parent = "";
         foreach (string raw in File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "config.yml")))
         {
@@ -41,44 +44,34 @@ internal static class Program
             if (line.Length == 0 || line.StartsWith("#")) continue;
             int separator = line.IndexOf(':');
             string key = line.Substring(0, separator);
-            string value = line.Substring(separator + 1).Trim();
-            if (value.Length == 0) { parent = key; continue; }
-            yaml[char.IsWhiteSpace(raw[0]) ? parent + "." + key : key] = value;
+            Check(line.Substring(separator + 1).Trim().Length == 0, "Template value is blank: " + key);
+            yaml.Add(char.IsWhiteSpace(raw[0]) ? parent + "." + key : key);
+            if (!char.IsWhiteSpace(raw[0])) parent = key;
         }
-        var config = new Config();
-        int verifiedKeys = 0;
-        foreach (PropertyInfo property in typeof(Config).GetProperties())
+        var schema = new List<string>();
+        foreach (PropertyInfo property in typeof(OperationalConfig).GetProperties().Where(p => p.CanWrite))
         {
-            string words = Regex.Replace(property.Name, "([A-Z])([A-Z][a-z])", "$1_$2");
-            string key = Regex.Replace(words, "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant();
-            object value = property.GetValue(config)!;
-            if (value is UnityEngine.Vector3 vector)
-            {
-                Check(float.Parse(yaml[key + ".x"], CultureInfo.InvariantCulture) == vector.x &&
-                    float.Parse(yaml[key + ".y"], CultureInfo.InvariantCulture) == vector.y &&
-                    float.Parse(yaml[key + ".z"], CultureInfo.InvariantCulture) == vector.z, "默认向量同步：" + key);
-                verifiedKeys += 3;
-            }
-            else if (value is Dictionary<string, string> map)
-            {
-                foreach (KeyValuePair<string, string> entry in map)
-                {
-                    Check(yaml.TryGetValue(key + "." + entry.Key, out string? quoted) &&
-                        Regex.Unescape(quoted.Trim('"')) == entry.Value, "Default map entry matches YAML: " + key + "." + entry.Key);
-                    verifiedKeys++;
-                }
-            }
-            else
-            {
-                object expected = Convert.ChangeType(yaml[key], property.PropertyType, CultureInfo.InvariantCulture);
-                Check(value.Equals(expected), "默认配置同步：" + key);
-                verifiedKeys++;
-            }
+            string key = Snake(property.Name);
+            schema.Add(key);
+            if (property.PropertyType == typeof(VectorOverride))
+                foreach (string axis in new[] { "x", "y", "z" }) schema.Add(key + "." + axis);
         }
-        Check(verifiedKeys == yaml.Count, "全部 YAML 配置字段均有代码默认值");
+        Check(yaml.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(schema.OrderBy(k => k, StringComparer.Ordinal)),
+            "config.yml lists exactly the OperationalConfig keys");
+        Check(yaml.Count(k => !k.Contains('.')) == 16, "16 operational keys");
+        var defaults = new OperationalConfig().Resolve();
+        var shipped = new Config();
+        Check(defaults.MachineScale == shipped.MachineScale && defaults.SpawnDelay == shipped.SpawnDelay &&
+            defaults.BlockedReinforcementForces.ContainsKey("tau9"), "Blank overrides keep the build defaults");
+        var overridden = new OperationalConfig { MachineScale = 5, SpawnOnRoundStart = false, MachinePosition = new VectorOverride { Y = 7 } }.Resolve();
+        Check(overridden.MachineScale == 5 && !overridden.SpawnOnRoundStart && overridden.MachinePosition.y == 7 &&
+            overridden.MachinePosition.x == shipped.MachinePosition.x, "Explicit values, including false, override one component at a time");
+        Check(new OperationalConfig { BlockedReinforcementForces = new() }.Resolve().BlockedReinforcementForces.Count == 0,
+            "An explicit empty force map bars nobody");
+        Check(OperationalConfig.ResolveOrDefault(null).IsEnabled, "An empty YAML document resolves to defaults");
 
         // A short gameplay walkthrough cannot establish the legendary roll's probability.
-        Check(DrinkRolls.TryCreate(config, out DrinkRolls? rolls, out _), "Default odds form a valid lottery");
+        Check(DrinkRolls.TryCreate(new DrinkOdds(), out DrinkRolls? rolls, out _), "Default odds form a valid lottery");
         var counts = new Dictionary<Drink, int>();
         for (int ticket = 0; ticket < DrinkRolls.Tickets; ticket++)
         {
@@ -98,7 +91,7 @@ internal static class Program
             catch (ArgumentOutOfRangeException) { rejected = true; }
             Check(rejected, "Lottery rejects an out-of-range ticket");
         }
-        Config Only207() => new()
+        DrinkOdds Only207() => new()
         {
             Scp207ChancePercent = 100, AheadChancePercent = 0, QiaoLeZiChancePercent = 0,
             SixtySevenChancePercent = 0, VodkaChancePercent = 0, CompoundVChancePercent = 0,
@@ -123,9 +116,9 @@ internal static class Program
             Check(!DrinkRolls.TryCreate(bad, out DrinkRolls? rejected, out string error) && rejected == null && error.Length > 0,
                 "Invalid odds rejected with a diagnostic: " + invalid);
         }
-        var over = new Config { Scp207ChancePercent = 79 };
+        var over = new DrinkOdds { Scp207ChancePercent = 79 };
         Check(!DrinkRolls.TryCreate(over, out _, out _), "Combined total over 100% rejected");
-        Console.WriteLine($"Passed {checks} life quota/default configuration/rarity checks.");
+        Console.WriteLine($"Passed {checks} life quota/operational configuration/rarity checks.");
     }
 }
 

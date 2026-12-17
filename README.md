@@ -10,7 +10,7 @@ The embedded track uses 16 kb/s mono Opus in 60 ms packets (2,000 audio payload 
 
 ## Drinks
 
-All nine drop percentages are configurable. Defaults give each drink except Sunshine an equal 12.5%; Sunshine is disabled at 0%.
+Drop chances are fixed in code: each drink except Sunshine has an equal 12.5%, and Sunshine is disabled at 0%.
 
 | Drink | Default chance | Default effect |
 | --- | ---: | --- |
@@ -22,7 +22,7 @@ All nine drop percentages are configurable. Defaults give each drink except Suns
 | Vodka (`vodka`) | 12.5% | Scale `(1.15, 0.8, 1.15)`, 200 HP, 150 non-decaying AHP, 10% slowness and 7.5% damage reduction for 240 seconds. |
 | Compound V (`v`) | 12.5% | +255% movement speed for 15 seconds; then 30 seconds of native Burned, 50% slowness and Concussed. |
 | Meteor (`meteor`) | 12.5% | Three native SCP-207 stacks and +150% movement speed. Stopping for over 0.1 seconds or reaching 20 seconds triggers a native HE explosion and kills the holder. Blocks item switching, dropping and use. |
-| Jiahao (`jiahao`) | 12.5% | 10% success, otherwise immediate death. With the [Jiahao](../jiahao/README.md) plugin installed, success lends a slightly weaker temporary version of its three ability keys and SCP strike passive for 90 seconds and starts its music skill, which spins the drinker for other players; that music replaces the drink's own track. Without Jiahao installed (or with lending disabled), success falls back to 90 seconds of native SCP-1853 intensity 1 and one SCP-207 stack with broadcast and music. Normal firearm, SCP and environmental damage apply. |
+| Jiahao (`jiahao`) | 12.5% | 10% success, otherwise immediate death. With the [Jiahao](../jiahao/README.md) plugin installed, success lends a slightly weaker temporary version of its three ability keys and SCP strike passive for 90 seconds and starts its music skill, which spins the drinker for other players; that music replaces the drink's own track. Without Jiahao installed, success falls back to 90 seconds of native SCP-1853 intensity 1 and one SCP-207 stack with broadcast and music. Normal firearm, SCP and environmental damage apply. |
 
 With defaults, Jiahao possession occurs on 1.25% of machine draws (one in 80); its failed branch occurs on 11.25%. QiaoLeZi's speed branch occurs on 6.25%. Draws are independent, without a pity counter. Admin grants bypass the lottery.
 
@@ -32,7 +32,7 @@ The native SCP-1853/207 conflict is suppressed only while Jiahao's standalone fa
 
 ## Configuration
 
-LabAPI stores configuration at `LabAPI/configs/<port>/SCP-294？/config.yml`. The fullwidth question mark avoids an invalid Windows directory character. [config.yml](config.yml) supplies all defaults and matches `Config.cs`. Existing server settings take precedence; add or edit the desired keys and restart to load them.
+LabAPI stores configuration at `LabAPI/configs/<port>/SCP-294？/config.yml`. The fullwidth question mark avoids an invalid Windows directory character. The file holds only operational overrides; [config.yml](config.yml) is the blank template, and a missing or blank value keeps the installed build's default. A missing file gets the template on startup. An existing file is read in place and never rewritten, so keys it still carries for drink odds, durations or effect strengths are ignored. An unreadable file disables the plugin and logs an error.
 
 Placement is configurable:
 
@@ -60,36 +60,9 @@ blocked_reinforcement_forces:
   tau9: "<color=#2AA6FF><b>认知/现实屏蔽生效</b></color>\n<color=#EAF6FF>你的模因植入与现实锚定装置屏蔽了 SCP-294 的异常效应，饮料机对你毫无反应 嘻嘻~</color>"
 ```
 
-Drop chances use percentage values, including up to two decimal places. All nine must total **100**. Set a drink to **0** to disable it. Invalid values or totals produce a warning and use the shipped default distribution until the next load; they are not normalized.
+The nine drop chances total 100 and the two conditional branches (QiaoLeZi's cardiac arrest 50%, Jiahao's success 10%) are constants in `Tuning.cs`, together with every duration and effect strength. Explicit admin branches override the conditional chances.
 
-```yaml
-scp207_chance_percent: 12.5
-sunshine_chance_percent: 0
-ahead_chance_percent: 12.5
-qiao_le_zi_chance_percent: 12.5
-sixty_seven_chance_percent: 12.5
-vodka_chance_percent: 12.5
-compound_v_chance_percent: 12.5
-meteor_chance_percent: 12.5
-jiahao_chance_percent: 12.5
-qiao_le_zi_cardiac_chance_percent: 50
-jiahao_success_chance_percent: 10
-```
-
-The last two settings are conditional chances **after** selecting that drink. Both are clamped to 0–100%; non-finite values use their defaults. Explicit admin branches override these chances.
-
-Effect percentages are also configurable:
-
-| Keys | Units and limits |
-| --- | --- |
-| `qiao_le_zi_speed_boost_percent`, `ahead_speed_boost_percent`, `compound_v_speed_boost_percent`, `meteor_speed_boost_percent` | Bonus movement speed; native MovementBoost intensity, integer 0–255. |
-| `ahead_firearm_damage_bonus_percent` | Bonus firearm damage; clamped to 0–1000. |
-| `ahead_backlash_slowness_percent`, `vodka_slowness_percent` | Slowness; integer, clamped to 0–100. |
-| `ahead_backlash_max_health_percent` | Original maximum HP retained during backlash; clamped to 1–100. |
-| `vodka_damage_reduction_percent` | Actual damage reduction; clamped to 0–100 and rounded to native 0.5% steps. |
-| `compound_v_backlash_slowness` | Native backlash slowness intensity, default 50. |
-
-Non-finite floating effect percentages use their defaults. Durations, personal cooldown, automatic spawn/delay, broadcasts, the held-bottle card position and music settings are in `config.yml`. Native SCP-207 has no plugin duration.
+Operational settings in `config.yml`: `is_enabled`, placement (`machine_position`, `machine_rotation`, `machine_scale`), cabinet and Jiahao music radius and volume, `personal_cooldown`, `blocked_reinforcement_forces`, automatic spawn and delay, the spawn announcement and hint durations, the held-bottle card position and the Jiahao music path. Native SCP-207 has no plugin duration.
 
 ## Commands
 
@@ -111,7 +84,7 @@ scp294 buff give 2 scp207               Give a native bottle, subject to invento
 scp294 buff give me 67
 scp294 buff give 2 qlz cardiac 45
 scp294 buff give me jiahao              Explicit success branch
-scp294 buff give 2 jiahao random        Configured success chance
+scp294 buff give 2 jiahao random        Built-in success chance
 scp294 buff give all vodka 60
 scp294 buff give 2 meteor 30
 scp294 buff status 2
@@ -120,7 +93,7 @@ scp294 buff clear all
 
 Normal SCP-207 accepts `scp207`, `207`, `正常207`, `普通207`, `普通scp-207`, `普通咖啡`, `咖啡` and `coffee`; it gives a bottle and rejects duration/branch overrides. Custom drinks accept their table identifiers and Chinese in-game names. QiaoLeZi defaults to `speed`, also accepting `cardiac` and `random`; Jiahao defaults to `success`, also accepting `fail` and `random`.
 
-Custom duration overrides accept 0.1–3600 seconds once, in either option order. Omitted durations use config. Compound V and Ahead overrides affect their positive phases; backlash uses its separate duration. Admin clearing or replacement of Meteor cancels its explosion and item lock. `qlz` remains a parent-command alias.
+Custom duration overrides accept 0.1–3600 seconds once, in either option order. Omitted durations use the built-in values. Compound V and Ahead overrides affect their positive phases; backlash uses its separate duration. Admin clearing or replacement of Meteor cancels its explosion and item lock. `qlz` remains a parent-command alias.
 
 ## Installation and build
 
@@ -152,7 +125,7 @@ dotnet run --project tests/WeaponAmmo67/WeaponAmmo67.csproj -c Release
 dotnet run --project tests/AudioFollow/AudioFollow.csproj -c Release
 ```
 
-The quota check compares every config default to YAML and enumerates the lottery, including disabled and invalid odds. Command checks cover permissions, targeting, native bottle aliases and rejection before mutation. Other checks use native interface contracts for HUD, ammunition/timelines and audio. Real input, networking, rendering and sound require the isolated offline client runner: `tests/balance-and-presentation.ps1` covers configurable placement/odds/strengths and native SCP-207 use; `tests/custom-model.ps1` covers the model, quota and cleanup.
+The quota check compares the `config.yml` template with the operational schema and enumerates the lottery, including disabled and invalid odds. `tests/operational-config.ps1` (Windows PowerShell, after a Release build) loads the server's own YAML codec to check the template, blank defaults, a full pre-refactor config and sparse overrides. Command checks cover permissions, targeting, native bottle aliases and rejection before mutation. Other checks use native interface contracts for HUD, ammunition/timelines and audio. Real input, networking, rendering and sound require the isolated offline client runner: `tests/custom-model.ps1` covers the model, quota and cleanup.
 
 
 Sunshine is the ninth member of the regular lottery, not an event-only pre-roll.

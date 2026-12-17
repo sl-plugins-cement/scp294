@@ -14,6 +14,7 @@ $deadline=(Get-Date).AddSeconds(20)
 do { Start-Sleep -Milliseconds 500; $roundReply=(Invoke-LabServer '/roundtime') -join "`n" }
 until ($roundReply -match 'Round time:' -or (Get-Date) -gt $deadline)
 if ($roundReply -notmatch 'Round time:') { throw 'Round did not start' }
+$null=Invoke-LabServer '/scp294fixture native-odds'
 $null=Invoke-LabServer '/scp294 spawn'
 $machineState=Machine-State
 if ($machineState.roots -ne 1 -or $machineState.toys -ne 205) { throw "Expected one complete 205-toy model: $($machineState | ConvertTo-Json -Compress)" }
