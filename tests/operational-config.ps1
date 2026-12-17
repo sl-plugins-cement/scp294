@@ -1,6 +1,6 @@
 # Run in Windows PowerShell 5.1 after a Release build. Uses the server's actual LabAPI YAML codec.
-# -OutFile regenerates the shipped config.yml template from OperationalConfig.
-param([string]$OutFile, [string]$Managed)
+# -OutFile regenerates the shipped config.yml template from OperationalConfig. -Dll tests another build output.
+param([string]$OutFile, [string]$Managed, [string]$Dll)
 $ErrorActionPreference = 'Stop'
 if (!$Managed) {
     $root = if ($env:SCPSL_METAREPO) { $env:SCPSL_METAREPO } else { (Resolve-Path "$PSScriptRoot/../../../..").Path }
@@ -9,7 +9,8 @@ if (!$Managed) {
 foreach ($name in 'YamlDotNet','LabApi','Assembly-CSharp','UnityEngine.CoreModule','Mirror') {
     $null = [Reflection.Assembly]::LoadFrom("$Managed/$name.dll")
 }
-$asm = [Reflection.Assembly]::LoadFrom((Resolve-Path "$PSScriptRoot/../bin/Release/net48/SCP294.dll"))
+if (!$Dll) { $Dll = "$PSScriptRoot/../bin/Release/net48/SCP294.dll" }
+$asm = [Reflection.Assembly]::LoadFrom((Resolve-Path $Dll))
 $schema = $asm.GetType('Qlz.OperationalConfig', $true)
 $runtime = $asm.GetType('Qlz.Config', $true)
 $writer = [LabApi.Loader.Features.Yaml.YamlConfigParser]::Serializer
