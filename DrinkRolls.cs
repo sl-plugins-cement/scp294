@@ -9,7 +9,7 @@ internal sealed class DrinkRolls
     private readonly (Drink Drink, int Tickets)[] pool;
     private DrinkRolls((Drink Drink, int Tickets)[] pool) => this.pool = pool;
 
-    internal static bool TryCreate(Config config, out DrinkRolls? rolls, out string error)
+    internal static bool TryCreate(DrinkOdds config, out DrinkRolls? rolls, out string error)
     {
         var chances = new (Drink Drink, double Percent)[]
         {
@@ -44,6 +44,11 @@ internal sealed class DrinkRolls
         rolls = new DrinkRolls(entries);
         return true;
     }
+
+    internal static DrinkRolls CreateDefault() =>
+        TryCreate(new DrinkOdds(), out DrinkRolls? rolls, out string error)
+            ? rolls!
+            : throw new InvalidOperationException("Default drink odds are invalid: " + error);
 
     internal Drink Pick(int ticket)
     {
