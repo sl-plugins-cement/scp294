@@ -1,12 +1,12 @@
 # Reproduce SR1 cabinet placement and saved audio level in the isolated lab.
 is_enabled: true
 machine_position:
-  x: -1.5
-  y: 297.4
-  z: -35.4
+  x: -26.3
+  y: 297.3
+  z: -37.34
 machine_rotation:
   x: 0
-  y: 180
+  y: 26
   z: 0
 machine_scale: 10
 machine_music_radius: 10
