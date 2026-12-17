@@ -77,6 +77,22 @@ public sealed class FixtureCommand : ICommand
             response = "FIXTURE_OK audio-volume";
             return true;
         }
+        if (args.Count == 1 && args.At(0) == "native-odds")
+        {
+            // Drink odds are tuned in code; scenarios that need a deterministic bottle replace the loaded lottery.
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var plugin = LabApi.Loader.PluginLoader.EnabledPlugins.Single(p => p.GetType().FullName == "Qlz.QlzPlugin");
+            Assembly assembly = plugin.GetType().Assembly;
+            object odds = Activator.CreateInstance(assembly.GetType("Qlz.DrinkOdds", true), true);
+            foreach (PropertyInfo property in odds.GetType().GetProperties())
+                property.SetValue(odds, property.Name == "Scp207ChancePercent" ? 100d : 0d);
+            var create = assembly.GetType("Qlz.DrinkRolls", true).GetMethod("TryCreate", BindingFlags.Static | BindingFlags.NonPublic);
+            object[] parameters = { odds, null, null };
+            if (!(bool)create.Invoke(null, parameters)) { response = "Native odds rejected: " + parameters[2]; return false; }
+            plugin.GetType().GetField("lottery", flags).SetValue(plugin, parameters[1]);
+            response = "FIXTURE_OK native-odds";
+            return true;
+        }
         if (args.Count == 1 && args.At(0) == "audio")
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;

@@ -6,6 +6,7 @@ using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Events.Handlers;
 using LabApi.Features;
 using LabApi.Features.Wrappers;
+using LabApi.Loader;
 using LabApi.Loader.Features.Plugins;
 using MEC;
 using PlayerStatsSystem;
@@ -16,7 +17,7 @@ using Logger = LabApi.Features.Console.Logger;
 
 namespace Qlz;
 
-public sealed class QlzPlugin : Plugin<Config>
+public sealed class QlzPlugin : Plugin
 {
     public static QlzPlugin? Instance { get; private set; }
     public override string Name => "SCP-294？";
@@ -24,6 +25,31 @@ public sealed class QlzPlugin : Plugin<Config>
     public override string Author => "星河梦影开发组";
     public override Version Version => new(0, 8, 0);
     public override Version RequiredApiVersion => new(LabApiProperties.CompiledVersion);
+
+    public const string ConfigFileName = "config.yml";
+
+    // Only OperationalConfig crosses the YAML boundary; gameplay numbers are in Tuning.
+    public Config Config { get; private set; } = new();
+
+    public override void LoadConfigs()
+    {
+        // LabAPI's TryLoadConfig rewrites the file on every read. Read in place so operator comments and keys stay untouched.
+        OperationalConfig? overrides;
+        if (!File.Exists(this.GetConfigPath(ConfigFileName)))
+        {
+            overrides = new OperationalConfig();
+            if (!this.TrySaveConfig(overrides, ConfigFileName))
+                Logger.Warn($"[SCP-294?] Could not write the default {ConfigFileName}.");
+        }
+        else if (!this.TryReadConfig(ConfigFileName, out overrides))
+        {
+            Logger.Error($"[SCP-294?] Cannot read {ConfigFileName}. Fix the YAML to enable the machine.");
+            Config = new Config { IsEnabled = false };
+            return;
+        }
+
+        Config = OperationalConfig.ResolveOrDefault(overrides);
+    }
 
     private DrinkRolls lottery = null!;
     private readonly Dictionary<ushort, Drink> drinks = new();
@@ -67,7 +93,7 @@ public sealed class QlzPlugin : Plugin<Config>
     public override void Enable()
     {
         Instance = this;
-        if (!Config!.IsEnabled)
+        if (!Config.IsEnabled)
         {
             Logger.Info("[SCP-294?] Disabled by config.");
             return;
@@ -75,12 +101,7 @@ public sealed class QlzPlugin : Plugin<Config>
 
         Hints.Reset();
         panel = BuffSystem.BuffApi.Acquire("SCP-294");
-        if (!DrinkRolls.TryCreate(Config, out DrinkRolls? configuredRolls, out string error))
-        {
-            Logger.Warn("[SCP-294?] " + error + " Using default drink chances.");
-            DrinkRolls.TryCreate(new Config(), out configuredRolls, out _);
-        }
-        lottery = configuredRolls!;
+        lottery = DrinkRolls.CreateDefault();
         forces.Enable();
         PlayerEvents.SearchingToy += OnSearchingToy;
         PlayerEvents.SearchedToy += OnSearchedToy;
@@ -194,7 +215,7 @@ public sealed class QlzPlugin : Plugin<Config>
         return "SCP-294 饮料机已清除。";
     }
 
-    internal bool BuffsAvailable => Config?.IsEnabled == true;
+    internal bool BuffsAvailable => Config.IsEnabled;
 
     internal string GiveBuff(Player player, BuffGrant grant)
     {
@@ -236,7 +257,7 @@ public sealed class QlzPlugin : Plugin<Config>
         machineShattered = false;
         bottleQuota.Reset();
         ClearMachine();
-        spawnAt = Config!.SpawnOnRoundStart ? Time.realtimeSinceStartup + Math.Max(0f, Config.SpawnDelay) : float.PositiveInfinity;
+        spawnAt = Config.SpawnOnRoundStart ? Time.realtimeSinceStartup + Math.Max(0f, Config.SpawnDelay) : float.PositiveInfinity;
     }
     private void OnRoundReset()
     {
@@ -255,7 +276,7 @@ public sealed class QlzPlugin : Plugin<Config>
     private void SpawnMachine()
     {
         ClearMachine();
-        Vector3 position = Config!.MachinePosition;
+        Vector3 position = Config.MachinePosition;
         Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
         try { machine = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale); }
         catch (Exception ex)
@@ -302,7 +323,7 @@ public sealed class QlzPlugin : Plugin<Config>
         if (drink == Drink.Sunshine && TryDispenseSunshine(player))
         {
             bottleQuota.RecordReceived(player.PlayerId, player.LifeId);
-            nextUse[player.PlayerId] = now + Config!.PersonalCooldown;
+            nextUse[player.PlayerId] = now + Config.PersonalCooldown;
             Notice(player, "<color=#FFD447>你获得了：阳光饮料</color>\n七成概率获得振奋与日光抗性，三成概率化为血肉。");
             Logger.Info($"[SCP-294?] {player.Nickname} received Sunshine through ReinforcementsSystem.");
             return;
@@ -318,7 +339,7 @@ public sealed class QlzPlugin : Plugin<Config>
         dispensedBottles.Add(item.Serial);
         if (drink != Drink.Scp207) drinks[item.Serial] = drink;
         bottleQuota.RecordReceived(player.PlayerId, player.LifeId);
-        nextUse[player.PlayerId] = now + Config!.PersonalCooldown;
+        nextUse[player.PlayerId] = now + Config.PersonalCooldown;
         string heldIntro = drink == Drink.Scp207 ? string.Empty : " · 手持可查看介绍";
         Notice(player, $"<color=#FFD447>你获得了：{DrinkName(drink)}</color>\n<color=#CCCCCC>{DrinkIntro(drink)}{heldIntro}</color>");
         Logger.Info($"[SCP-294?] {player.Nickname} received {drink} serial={item.Serial}.");
@@ -347,7 +368,7 @@ public sealed class QlzPlugin : Plugin<Config>
     {
         refusal = string.Empty;
         string? forceId = forces.GetForceId(player);
-        if (forceId == null || Config!.BlockedReinforcementForces == null) return false;
+        if (forceId == null || Config.BlockedReinforcementForces == null) return false;
         foreach (KeyValuePair<string, string> blocked in Config.BlockedReinforcementForces)
         {
             if (!string.Equals(blocked.Key, forceId, StringComparison.OrdinalIgnoreCase)) continue;
@@ -403,12 +424,12 @@ public sealed class QlzPlugin : Plugin<Config>
         switch (drink)
         {
             case Drink.QiaoLeZi: ApplyQiaoLeZi(player, duration, branch); break;
-            case Drink.SixtySeven: ApplySixtySeven(player, duration ?? Config!.SixtySevenDuration); break;
-            case Drink.Ahead: ApplyAhead(player, duration ?? Config!.AheadDuration); break;
-            case Drink.Vodka: ApplyVodka(player, duration ?? Config!.VodkaDuration); break;
-            case Drink.CompoundV: ApplyCompoundV(player, duration ?? Config!.CompoundVDuration); break;
-            case Drink.Meteor: ApplyMeteor(player, duration ?? Config!.MeteorDuration); break;
-            case Drink.Jiahao: ApplyJiahao(player, duration ?? Config!.JiahaoDuration, branch); break;
+            case Drink.SixtySeven: ApplySixtySeven(player, duration ?? Tuning.SixtySevenDuration); break;
+            case Drink.Ahead: ApplyAhead(player, duration ?? Tuning.AheadDuration); break;
+            case Drink.Vodka: ApplyVodka(player, duration ?? Tuning.VodkaDuration); break;
+            case Drink.CompoundV: ApplyCompoundV(player, duration ?? Tuning.CompoundVDuration); break;
+            case Drink.Meteor: ApplyMeteor(player, duration ?? Tuning.MeteorDuration); break;
+            case Drink.Jiahao: ApplyJiahao(player, duration ?? Tuning.JiahaoDuration, branch); break;
         }
     }
 
@@ -452,8 +473,8 @@ public sealed class QlzPlugin : Plugin<Config>
 
     private void ApplyQiaoLeZi(Player player, float? requestedDuration, BuffBranch branch)
     {
-        bool cardiac = branch == BuffBranch.Secondary || branch == BuffBranch.Random && RollPercent(Config!.QiaoLeZiCardiacChancePercent, 50);
-        float duration = requestedDuration ?? (cardiac ? Config!.QiaoLeZiCardiacDuration : Config!.QiaoLeZiDuration);
+        bool cardiac = branch == BuffBranch.Secondary || branch == BuffBranch.Random && RollPercent(Tuning.QiaoLeZiCardiacChancePercent);
+        float duration = requestedDuration ?? (cardiac ? Tuning.QiaoLeZiCardiacDuration : Tuning.QiaoLeZiDuration);
         BuffState state = Capture(player, Drink.QiaoLeZi, duration);
         state.QiaoLeZiCardiac = cardiac;
         if (cardiac)
@@ -462,7 +483,7 @@ public sealed class QlzPlugin : Plugin<Config>
             Notice(player, "<color=#FF7777>我看你嘴唇发紫是不是心脏不好</color>");
             return;
         }
-        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Config!.QiaoLeZiSpeedBoostPercent, duration, false);
+        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Tuning.QiaoLeZiSpeedBoostPercent, duration, false);
         Notice(player, "<color=#FFD447>你好像获得了某位故人的天赋</color>");
     }
 
@@ -482,7 +503,7 @@ public sealed class QlzPlugin : Plugin<Config>
     {
         BuffState state = Capture(player, Drink.Ahead, duration);
         state.Timeline = new DrinkTimeline(state.EndAt);
-        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Config!.AheadSpeedBoostPercent, duration, false);
+        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Tuning.AheadSpeedBoostPercent, duration, false);
         Notice(player, "<color=#FFD447>遥遥领先，我们继续领先(*°▽°*)八(*°▽°*)♪</color>\n<color=#FF8A8A>我们领先于GOC 67？%，让GOC永远追不上！</color>");
         state.AheadDebuffApplied = false;
     }
@@ -494,8 +515,8 @@ public sealed class QlzPlugin : Plugin<Config>
         player.MaxHealth = 200f;
         player.Health = 200f;
         buffs[player.PlayerId].Ahp = player.CreateAhpProcess(150f, 150f, 0f, 1f, duration, true);
-        player.EnableEffect<CustomPlayerEffects.Slowness>(Math.Min((byte)100, Config!.VodkaSlownessPercent), duration, false);
-        player.EnableEffect<CustomPlayerEffects.DamageReduction>((byte)Math.Round(SafePercent(Config.VodkaDamageReductionPercent, 100, 7.5f) * 2), duration, false);
+        player.EnableEffect<CustomPlayerEffects.Slowness>(Tuning.VodkaSlownessPercent, duration, false);
+        player.EnableEffect<CustomPlayerEffects.DamageReduction>((byte)Math.Round(Tuning.VodkaDamageReductionPercent * 2), duration, false);
         Notice(player, "<color=#D9E8FF>你获得了某位强悍人物的视野</color>");
     }
 
@@ -503,7 +524,7 @@ public sealed class QlzPlugin : Plugin<Config>
     {
         BuffState state = Capture(player, Drink.CompoundV, duration);
         state.Timeline = new DrinkTimeline(state.EndAt);
-        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Config!.CompoundVSpeedBoostPercent, duration, false);
+        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Tuning.CompoundVSpeedBoostPercent, duration, false);
         Notice(player, "<color=#66D9FF>5号化合物入体：祖国人体验卡已到账！</color>");
     }
 
@@ -511,17 +532,17 @@ public sealed class QlzPlugin : Plugin<Config>
     {
         BuffState state = Capture(player, Drink.Meteor, duration);
         player.EnableEffect<CustomPlayerEffects.Scp207>(3, duration, false);
-        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Config!.MeteorSpeedBoostPercent, duration, false);
+        player.EnableEffect<CustomPlayerEffects.MovementBoost>(Tuning.MeteorSpeedBoostPercent, duration, false);
         state.Motion = new MeteorMotion(Time.realtimeSinceStartup);
         Notice(player, "<color=#FFB766>美味流星，出发！停下一秒就会燃尽。</color>");
     }
 
-    private string MusicPath => Path.IsPathRooted(Config!.JiahaoMusicPath) ? Config.JiahaoMusicPath :
+    private string MusicPath => Path.IsPathRooted(Config.JiahaoMusicPath) ? Config.JiahaoMusicPath :
         Path.Combine(Path.GetDirectoryName(FilePath) ?? AppDomain.CurrentDomain.BaseDirectory, Config.JiahaoMusicPath);
 
     private void ApplyJiahao(Player player, float duration, BuffBranch branch)
     {
-        if (branch == BuffBranch.Secondary || branch == BuffBranch.Random && !RollPercent(Config!.JiahaoSuccessChancePercent, 10))
+        if (branch == BuffBranch.Secondary || branch == BuffBranch.Random && !RollPercent(Tuning.JiahaoSuccessChancePercent))
         {
             player.Kill("你凡人的身躯还不足以驾驭这份力量");
             Notice(player, "<color=#ECA0AC>你凡人的身躯，还不足以驾驭</color>\n<color=#FFD700><b>这份力量</b></color>", 5f);
@@ -531,7 +552,7 @@ public sealed class QlzPlugin : Plugin<Config>
         state.HolderName = player.Nickname;
         // With the Jiahao plugin installed, the drink is a slightly weaker temporary Jiahao without extra 1853/207 stacks.
         // Without it (or with lending disabled), fall back to mild SCP-1853/207 stacks and the drink's own track.
-        bool granted = JiahaoAbilities.TryGrant(player, Config!.JiahaoAbilitiesDuration, out bool playing);
+        bool granted = JiahaoAbilities.TryGrant(player, Tuning.JiahaoAbilitiesDuration, out bool playing);
         if (!granted)
         {
             state.JiahaoFallbackEffects = true;
@@ -543,11 +564,8 @@ public sealed class QlzPlugin : Plugin<Config>
         GlobalNotice("<color=#FFD700><b>那个男人？</b></color>\n<color=#D8C8F0>难道又重出江湖了吗</color>", 5f);
     }
 
-    private static float SafePercent(float value, float maximum, float fallback) =>
-        float.IsNaN(value) || float.IsInfinity(value) ? fallback : Mathf.Clamp(value, 0, maximum);
-
-    private static bool RollPercent(float chance, float fallback) =>
-        UnityEngine.Random.Range(0, DrinkRolls.Tickets) < SafePercent(chance, 100, fallback) * 100;
+    private static bool RollPercent(float chance) =>
+        UnityEngine.Random.Range(0, DrinkRolls.Tickets) < chance * 100;
 
     private void GlobalNotice(string text, float duration = 5f)
     {
@@ -624,7 +642,7 @@ public sealed class QlzPlugin : Plugin<Config>
         if (ev.Attacker == null || !buffs.TryGetValue(ev.Attacker.PlayerId, out BuffState state) || state.Drink != Drink.Ahead ||
             state.AheadDebuffApplied || state.EndAt <= Time.realtimeSinceStartup || ev.DamageHandler is not FirearmDamageHandler firearm)
             return;
-        firearm.Damage *= 1 + SafePercent(Config!.AheadFirearmDamageBonusPercent, 1000, 5) / 100;
+        firearm.Damage *= 1 + Tuning.AheadFirearmDamageBonusPercent / 100;
     }
 
     private void OnUpdatingEffect(PlayerEffectUpdatingEventArgs ev)
@@ -685,27 +703,27 @@ public sealed class QlzPlugin : Plugin<Config>
                 if (state.Drink == Drink.SixtySeven && state.EndAt > now)
                     SetAmmoTo67(player, state);
                 state.Music?.Follow(player);
-                if (state.Drink == Drink.CompoundV && state.Timeline!.TryStartBacklash(now, Config!.CompoundVBacklashDuration))
+                if (state.Drink == Drink.CompoundV && state.Timeline!.TryStartBacklash(now, Tuning.CompoundVBacklashDuration))
                 {
                     state.EndAt = state.Timeline.EndAt;
                     player.DisableEffect<CustomPlayerEffects.MovementBoost>();
                     float left = Math.Max(0.01f, state.EndAt - now);
                     player.EnableEffect<CustomPlayerEffects.Burned>(1, left, false);
-                    player.EnableEffect<CustomPlayerEffects.Slowness>(Config.CompoundVBacklashSlowness, left, false);
+                    player.EnableEffect<CustomPlayerEffects.Slowness>(Tuning.CompoundVBacklashSlowness, left, false);
                     player.EnableEffect<CustomPlayerEffects.Concussed>(1, left, false);
                     Notice(player, "<color=#FF7777>体验卡到期，5号化合物开始反噬了！</color>");
                 }
-                if (state.Drink == Drink.Meteor && (state.EndAt <= now || state.Motion!.ShouldExplode(now, player.Velocity.magnitude, Config!.MeteorStillSeconds)))
+                if (state.Drink == Drink.Meteor && (state.EndAt <= now || state.Motion!.ShouldExplode(now, player.Velocity.magnitude, Tuning.MeteorStillSeconds)))
                 {
                     ExplodeMeteor(player, state);
                     continue;
                 }
-                if (state.Drink == Drink.Ahead && state.Timeline!.TryStartBacklash(now, Math.Max(0f, Config!.AheadBacklashDuration)))
+                if (state.Drink == Drink.Ahead && state.Timeline!.TryStartBacklash(now, Tuning.AheadBacklashDuration))
                 {
                     player.DisableEffect<CustomPlayerEffects.MovementBoost>();
                     state.EndAt = state.Timeline.EndAt;
-                    player.EnableEffect<CustomPlayerEffects.Slowness>(Math.Min((byte)100, Config.AheadBacklashSlownessPercent), Math.Max(0.01f, state.EndAt - now), false);
-                    player.MaxHealth = Math.Max(1f, state.BaseMaxHealth * Math.Max(1, SafePercent(Config.AheadBacklashMaxHealthPercent, 100, 80)) / 100);
+                    player.EnableEffect<CustomPlayerEffects.Slowness>(Tuning.AheadBacklashSlownessPercent, Math.Max(0.01f, state.EndAt - now), false);
+                    player.MaxHealth = Math.Max(1f, state.BaseMaxHealth * Tuning.AheadBacklashMaxHealthPercent / 100);
                     player.Health = Math.Min(player.Health, player.MaxHealth);
                     state.AheadDebuffApplied = true;
                     ClearBuffHud(player);
@@ -781,13 +799,13 @@ public sealed class QlzPlugin : Plugin<Config>
     };
     // Personal notices share BuffSystem's centre lane with every other buff source.
     private void Notice(Player player, string text, float? duration = null) =>
-        panel?.Notify(player, text, Math.Max(0.5f, duration ?? Config!.HintMessageDuration));
+        panel?.Notify(player, text, Math.Max(0.5f, duration ?? Config.HintMessageDuration));
 
     private void UpdateItemHud(Player player)
     {
         Item? item = player.CurrentItem;
         if (item == null || !drinks.TryGetValue(item.Serial, out Drink drink)) { ClearItemHud(player); return; }
-        float y = Config!.ItemHintY;
+        float y = Config.ItemHintY;
         Hints.Show(player, "item-name", $"<color=#FFD447>{DrinkName(drink)}</color>", y, 26, 0f);
         Hints.Show(player, "item-intro", $"<color=#C8D3E0>{DrinkIntro(drink)}</color>", y + 38f, 22, 0f);
     }

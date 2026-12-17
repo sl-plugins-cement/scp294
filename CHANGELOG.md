@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep gameplay in code and load only operational overrides from `config.yml`: placement, music, cooldown, automatic spawn, force bans, hint timing and the Jiahao music path. The nine drop chances, two branch chances, speed boosts, damage and slowness percentages and every duration are built in with unchanged values, so a deployed DLL carries each drink and its numbers together. Existing files are read in place and never rewritten; the removed keys are ignored. A missing file gets a blank template, and an unreadable one disables the plugin. `jiahao_abilities_duration` (0 skipped the ability loan) is no longer a setting.
 - Add the public `QlzPlugin.ShatterCabinets()`, which ReinforcementsSystem's Strike Group II calls when it lands: the cabinet's music stops, its undrunk bottles are reclaimed from inventories and the floor, and it stays broken (or never spawns) for the rest of the round. Requires ReinforcementsSystem with Strike Group II; without it nothing changes.
 - Anchor cabinet music inside the model's front panel with scale and rotation, raise its default volume to 1 and delay distance falloff until 2.5 metres.
 - Add looping cabinet music, pre-encoded as 16 kb/s mono Opus, streamed only to listeners within its configurable hearing radius.
