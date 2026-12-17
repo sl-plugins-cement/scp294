@@ -6,10 +6,10 @@ namespace Qlz;
 
 public sealed class Config
 {
-    // Back to the south end of the shipping container at the top of the road from the Surface spawn, facing down the
-    // road at arriving squads; the container shields it from every vehicle lane.
-    internal static readonly Vector3 SpawnRoadPosition = new(-26.3f, 297.3f, -37.34f);
-    internal static readonly Vector3 SpawnRoadRotation = new(0f, 26f, 0f);
+    // At the top of the road from the Surface spawn, its back to the garage pavement kerb and facing down the road at
+    // arriving squads, beside the Minecraft chest and north of every vehicle lane.
+    internal static readonly Vector3 SpawnRoadPosition = new(-20.75f, 297.3f, -29.84f);
+    internal static readonly Vector3 SpawnRoadRotation = new(0f, 0f, 0f);
 
     [Description("是否启用插件。")]
     public bool IsEnabled { get; set; } = true;

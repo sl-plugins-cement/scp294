@@ -38,18 +38,18 @@ Placement is configurable:
 
 ```yaml
 machine_position:
-  x: -26.3
+  x: -20.75
   y: 297.3
-  z: -37.34
+  z: -29.84
 machine_rotation:
   x: 0
-  y: 26
+  y: 0
   z: 0
 machine_scale: 10
 spawn_broadcast_duration: 4
 ```
 
-The default site is the top of the road from the Surface spawn, with its back to the south end of the shipping container and facing down the road. The opening notice names the spawn only at that site and skips players in a locked camera sequence. Set `spawn_broadcast_duration` to zero to mute it.
+The default site is the top of the road from the Surface spawn, with its back to the garage pavement kerb beside the Minecraft chest, facing down the road. The opening notice names the spawn only at that site and skips players in a locked camera sequence. Set `spawn_broadcast_duration` to zero to mute it.
 
 The position is projected onto the floor below it; the model front faces local negative Z. Scale 10 produces the authored 2.2-metre cabinet.
 

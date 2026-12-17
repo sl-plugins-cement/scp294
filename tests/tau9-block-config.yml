@@ -1,11 +1,11 @@
 is_enabled: true
 machine_position:
-  x: -26.3
+  x: -20.75
   y: 297.3
-  z: -37.34
+  z: -29.84
 machine_rotation:
   x: 0
-  y: 26
+  y: 0
   z: 0
 machine_scale: 10
 personal_cooldown: 2

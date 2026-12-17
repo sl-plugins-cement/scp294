@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Move the default machine to the 15.0 Surface: at the top of the road from the Surface spawn, its back to the south end of the shipping container (`-26.3, 297.3, -37.34`, yaw 26), facing down the road towards arriving squads and clear of every vehicle lane.
+- Move the default machine to the 15.0 Surface: at the top of the road from the Surface spawn, its back to the garage pavement kerb beside the Minecraft chest (`-20.75, 297.3, -29.84`, yaw 0), facing down the road towards arriving squads and north of every vehicle lane.
 - Add the public `QlzPlugin.ShatterCabinets()`, which ReinforcementsSystem's Strike Group II calls when it lands: the cabinet's music stops, its undrunk bottles are reclaimed from inventories and the floor, and it stays broken (or never spawns) for the rest of the round. Requires ReinforcementsSystem with Strike Group II; without it nothing changes.
 - Anchor cabinet music inside the model's front panel with scale and rotation, raise its default volume to 1 and delay distance falloff until 2.5 metres.
 - Add looping cabinet music, pre-encoded as 16 kb/s mono Opus, streamed only to listeners within its configurable hearing radius.
