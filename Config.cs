@@ -6,16 +6,19 @@ namespace Qlz;
 
 public sealed class Config
 {
-    internal static readonly Vector3 GaragePosition = new(-1.5f, 297.4f, -35.4f);
+    // At the top of the road from the Surface spawn, its back to the garage pavement kerb and facing down the road at
+    // arriving squads, beside the Minecraft chest and north of every vehicle lane.
+    internal static readonly Vector3 SpawnRoadPosition = new(-20.75f, 297.3f, -29.84f);
+    internal static readonly Vector3 SpawnRoadRotation = new(0f, 0f, 0f);
 
     [Description("是否启用插件。")]
     public bool IsEnabled { get; set; } = true;
 
     [Description("SCP-294 饮料机坐标，生成时贴合下方地面。")]
-    public Vector3 MachinePosition { get; set; } = GaragePosition;
+    public Vector3 MachinePosition { get; set; } = SpawnRoadPosition;
 
     [Description("SCP-294 饮料机的旋转，正面朝局部负 Z。")]
-    public Vector3 MachineRotation { get; set; } = new Vector3(0f, 180f, 0f);
+    public Vector3 MachineRotation { get; set; } = SpawnRoadRotation;
 
     [Description("SCP-294 模型大小，10 为默认约 2.2 米高，按比例缩放。")]
     public float MachineScale { get; set; } = 10f;

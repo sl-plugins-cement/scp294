@@ -258,7 +258,7 @@ public sealed class QlzPlugin : Plugin<Config>
         ClearMachine();
         Vector3 position = Config!.MachinePosition;
         // Preserve custom positions. Migrate only the exact default from the previous Surface.
-        if (position.Equals(new Vector3(63f, 292f, -51f))) position = Qlz.Config.GaragePosition;
+        if (position.Equals(new Vector3(63f, 292f, -51f))) position = Qlz.Config.SpawnRoadPosition;
         Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
         try { machine = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale); }
         catch (Exception ex)
@@ -270,7 +270,7 @@ public sealed class QlzPlugin : Plugin<Config>
         cabinetAudio = CabinetAudio.Start(machine.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
         if (Config.SpawnBroadcastDuration > 0)
         {
-            string notice = position.Equals(Qlz.Config.GaragePosition) ? "地表车库 · SCP-294 已开放" : "SCP-294 已开放";
+            string notice = position.Equals(Qlz.Config.SpawnRoadPosition) ? "地表出生点 · SCP-294 已开放" : "SCP-294 已开放";
             foreach (Player player in Player.ReadyList)
                 if (!player.IsDummy && !player.HasEffect<CustomPlayerEffects.MouseLock>())
                     Hints.Show(player, "opening", $"<color=#D8E7DF>{notice}</color>", 106f, 24, Config.SpawnBroadcastDuration);
