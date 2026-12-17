@@ -22,6 +22,7 @@ if ($roundReply -notmatch 'Round time:') { throw 'Round did not start' }
 foreach ($command in '/wave forcepause NTF true', '/wave forcepause Chaos true', '/decontamination disable', '/reinforcements auto off') {
     Log "$command => $((Invoke-LabServer $command) -join ' | ')"
 }
+$null = Invoke-LabServer '/scp294fixture native-odds'
 $null = Invoke-LabServer '/scp294 spawn'
 $machineReply = (Invoke-LabServer '/scp294fixture state') -join "`n"
 if ($machineReply -notmatch 'MODEL_STATE (\{[^\r\n]+\})') { throw "Model inspection unavailable: $machineReply" }
