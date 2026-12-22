@@ -278,17 +278,24 @@ public sealed class QlzPlugin : Plugin
         ClearMachine();
         Vector3 position = Config.MachinePosition;
         Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
-        try { machine = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale); }
+        DrinkMachineModel? spawned = null;
+        try
+        {
+            spawned = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale, () =>
+            {
+                if (machineShattered || !ReferenceEquals(machine, spawned) || spawned!.IsDestroyed) return;
+                cabinetAudio = CabinetAudio.Start(spawned.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
+                Server.SendBroadcast("[SCP-294?]已经出现在地表处，快来品尝吧😋", Config.SpawnBroadcastDuration);
+            });
+            machine = spawned;
+        }
         catch (Exception ex)
         {
             Logger.Error("[SCP-294?] Machine spawn failed: " + ex);
             return;
         }
 
-        cabinetAudio = CabinetAudio.Start(machine.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
-        Server.SendBroadcast("[SCP-294?]已经出现在地表处，快来品尝吧😋", Config.SpawnBroadcastDuration);
-
-        Logger.Info($"[SCP-294?] Custom machine spawned at {machine.Position} scale={Config.MachineScale}, static toys={machine.ToyCount}.");
+        Logger.Info($"[SCP-294?] Custom machine spawning at {machine.Position} scale={Config.MachineScale}, static toys={machine.ToyCount}.");
     }
 
     private void ClearMachine()
