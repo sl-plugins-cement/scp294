@@ -10,10 +10,15 @@ namespace Qlz.Model
 {
     internal sealed class DrinkMachineModel : IDisposable
     {
+        private const int PrimitivesPerStreamTick = 12;
+        private const float StreamTickSeconds = 0.05f;
         private PrimitiveObjectToy? root;
         private readonly List<AdminToy> trim = new();
         private readonly List<(PrimitiveObjectToy Toy, Vector3 Start, Quaternion Rotation, Vector3 End, Quaternion EndRotation)> panels = new();
+        private CoroutineHandle stream;
         private CoroutineHandle collapse;
+        private bool shattered;
+        private bool disposed;
         // 残骸与整机共用局部坐标，旋转过或缩放过的饮料机也会在原地散开。
         private static readonly Dictionary<string, (Vector3 End, Vector3 Angles)> WreckLayout = new()
         {
@@ -32,7 +37,7 @@ namespace Qlz.Model
         internal Vector3 SpeakerPosition => root?.Transform.TransformPoint(DrinkMachineGeometry.SpeakerPosition) ?? Vector3.zero;
         internal int ToyCount => DrinkMachineGeometry.Parts.Count + DrinkMachineGeometry.Labels.Length + 2;
 
-        internal static DrinkMachineModel Spawn(Vector3 position, Quaternion rotation, float legacyScale)
+        internal static DrinkMachineModel Spawn(Vector3 position, Quaternion rotation, float legacyScale, Action? onReady = null)
         {
             // Keep existing machine_scale: 10 configurations at the authored two-metre size.
             float scale = float.IsNaN(legacyScale) || float.IsInfinity(legacyScale) ? 1f : Mathf.Clamp(legacyScale / 10f, 0.1f, 5f);
@@ -58,30 +63,18 @@ namespace Qlz.Model
                 model.root.Flags = PrimitiveFlags.None;
                 model.root.IsStatic = true;
                 model.root.Spawn();
+
+                // Spawn collision, core shell panels (also used by Shatter), and the interaction target immediately.
+                // Remaining trim primitives and TextToy canvases stream gradually so clients never stall on a single frame.
+                var deferredParts = new List<DrinkMachineGeometry.Part>(DrinkMachineGeometry.Parts.Count);
                 foreach (DrinkMachineGeometry.Part part in DrinkMachineGeometry.Parts)
                 {
-                    PrimitiveObjectToy toy = PrimitiveObjectToy.Create(part.Position, Quaternion.Euler(part.Rotation), part.Scale, networkSpawn: false);
-                    toy.Parent = model.root.Transform;
-                    // Geometry stays on UnityEngine.PrimitiveType because the Unity authoring preview shares it; Cube and Cylinder keep their values in PrimitiveToyType.
-                    toy.Type = (AdminToys.PrimitiveToyType)(int)part.Type;
-                    toy.Color = part.Color;
-                    toy.Flags = (part.Visible ? PrimitiveFlags.Visible : PrimitiveFlags.None) | (part.Collidable ? PrimitiveFlags.Collidable : PrimitiveFlags.None);
-                    toy.IsStatic = true;
-                    toy.Spawn();
-                    if (WreckLayout.TryGetValue(part.Name, out var wreck))
-                        model.panels.Add((toy, part.Position, Quaternion.Euler(part.Rotation), wreck.End, Quaternion.Euler(wreck.Angles)));
-                    else model.trim.Add(toy);
+                    if (part.Collidable || WreckLayout.ContainsKey(part.Name))
+                        model.SpawnPart(part);
+                    else
+                        deferredParts.Add(part);
                 }
-                foreach (DrinkMachineGeometry.Label label in DrinkMachineGeometry.Labels)
-                {
-                    TextToy text = TextToy.Create(label.Position, Quaternion.Euler(label.Rotation), Vector3.one * label.Scale, networkSpawn: false);
-                    text.Parent = model.root.Transform;
-                    text.DisplaySize = new Vector2(label.Units, 40f);
-                    text.TextFormat = "<align=center><size=" + label.FontSize + ">" + label.Text + "</size></align>";
-                    text.IsStatic = true;
-                    text.Spawn();
-                    model.trim.Add(text);
-                }
+
                 model.Target = InteractableToy.Create(DrinkMachineGeometry.InteractionPosition, Quaternion.identity,
                     DrinkMachineGeometry.InteractionSize, networkSpawn: false);
                 model.Target.Parent = model.root.Transform;
@@ -90,13 +83,64 @@ namespace Qlz.Model
                 model.Target.IsLocked = false;
                 model.Target.IsStatic = true;
                 model.Target.Spawn();
+
+                model.stream = Timing.RunCoroutine(model.StreamDetails(deferredParts, onReady));
                 return model;
             }
             catch { model.Dispose(); throw; }
         }
 
+        private void SpawnPart(DrinkMachineGeometry.Part part)
+        {
+            PrimitiveObjectToy toy = PrimitiveObjectToy.Create(part.Position, Quaternion.Euler(part.Rotation), part.Scale, networkSpawn: false);
+            toy.Parent = root!.Transform;
+            // Geometry stays on UnityEngine.PrimitiveType because the Unity authoring preview shares it; Cube and Cylinder keep their values in PrimitiveToyType.
+            toy.Type = (AdminToys.PrimitiveToyType)(int)part.Type;
+            toy.Color = part.Color;
+            toy.Flags = (part.Visible ? PrimitiveFlags.Visible : PrimitiveFlags.None) | (part.Collidable ? PrimitiveFlags.Collidable : PrimitiveFlags.None);
+            toy.IsStatic = true;
+            toy.Spawn();
+            if (WreckLayout.TryGetValue(part.Name, out var wreck))
+                panels.Add((toy, part.Position, Quaternion.Euler(part.Rotation), wreck.End, Quaternion.Euler(wreck.Angles)));
+            else
+                trim.Add(toy);
+        }
+
+        private IEnumerator<float> StreamDetails(List<DrinkMachineGeometry.Part> deferredParts, Action? onReady)
+        {
+            int index = 0;
+            while (index < deferredParts.Count)
+            {
+                yield return Timing.WaitForSeconds(StreamTickSeconds);
+                if (disposed || shattered || IsDestroyed) yield break;
+                int end = Math.Min(index + PrimitivesPerStreamTick, deferredParts.Count);
+                for (; index < end; index++)
+                    SpawnPart(deferredParts[index]);
+            }
+
+            // Spawn one TextToy canvas per tick so low-FPS clients never rebuild multiple world-space TMP canvases in one frame.
+            foreach (DrinkMachineGeometry.Label label in DrinkMachineGeometry.Labels)
+            {
+                yield return Timing.WaitForSeconds(StreamTickSeconds);
+                if (disposed || shattered || IsDestroyed) yield break;
+                TextToy text = TextToy.Create(label.Position, Quaternion.Euler(label.Rotation), Vector3.one * label.Scale, networkSpawn: false);
+                text.Parent = root!.Transform;
+                text.DisplaySize = new Vector2(label.Units, 40f);
+                text.TextFormat = "<align=center><size=" + label.FontSize + ">" + label.Text + "</size></align>";
+                text.IsStatic = true;
+                text.Spawn();
+                trim.Add(text);
+            }
+
+            if (!disposed && !shattered && !IsDestroyed)
+                onReady?.Invoke();
+        }
+
         internal void Shatter()
         {
+            if (shattered || disposed) return;
+            shattered = true;
+            if (stream.IsRunning) Timing.KillCoroutines(stream);
             Target.IsLocked = true;
             Target.Destroy();
             foreach (AdminToy toy in trim)
@@ -128,6 +172,8 @@ namespace Qlz.Model
 
         public void Dispose()
         {
+            disposed = true;
+            if (stream.IsRunning) Timing.KillCoroutines(stream);
             if (collapse.IsRunning) Timing.KillCoroutines(collapse);
             // Native AdminToy destruction cascades to the replicated child hierarchy.
             if (root != null && !root.IsDestroyed)

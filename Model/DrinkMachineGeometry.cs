@@ -39,14 +39,15 @@ namespace Qlz.Model
                 Text("coin-display", "<color=#C2E09D>就绪</color>", new Vector3(0.465f, 1.80f, -0.632f), 0.18f, 80, 13),
                 Text("quota", "<color=#D8DED5>每条生命\n限领一瓶</color>", new Vector3(0.17f, 0.69f, -0.531f), 0.34f, 70, 11),
             };
-            // Individual legends stay centred despite differences in native font spacing.
+            // One monospaced TextToy per keyboard row keeps every legend centred on its 0.073 m key pitch
+            // (0.073 / (0.05 * 0.065) = 22.46 TMP units at Scale = 0.065) while cutting TextToy canvases from 41 to 9.
             for (int row = 0; row < KeyRows.Length; row++)
-                for (int key = 0; key < KeyRows[row].Length; key++)
-                {
-                    Label label = Text("key-legend-" + row + "-" + key, KeyRows[row][key].ToString(), KeyPosition(row, key, -0.069f), 0.065f, 20, 11);
-                    label.Rotation = KeyboardRotation.eulerAngles;
-                    labels.Add(label);
-                }
+            {
+                Vector3 rowCenter = KeyboardCentre + KeyboardRotation * new Vector3(0f, 0.125f - row * 0.07f, -0.069f);
+                Label label = Text("key-legend-row-" + row, "<mspace=22.46>" + KeyRows[row] + "</mspace>", rowCenter, 0.845f, 260f, 11);
+                label.Rotation = KeyboardRotation.eulerAngles;
+                labels.Add(label);
+            }
             return labels.ToArray();
         }
         private static Label Text(string name, string text, Vector3 position, float width, float units, int size)
