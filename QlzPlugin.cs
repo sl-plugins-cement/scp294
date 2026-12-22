@@ -281,23 +281,28 @@ public sealed class QlzPlugin : Plugin
         // Preserve custom positions. Migrate only the exact default from the previous Surface.
         if (position.Equals(new Vector3(63f, 292f, -51f))) position = Qlz.Config.SpawnRoadPosition;
         Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
-        try { machine = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale); }
+        DrinkMachineModel? spawned = null;
+        try
+        {
+            spawned = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale, () =>
+            {
+                if (machineShattered || !ReferenceEquals(machine, spawned) || spawned!.IsDestroyed) return;
+                cabinetAudio = CabinetAudio.Start(spawned.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
+                if (Config.SpawnBroadcastDuration == 0) return;
+                string notice = position.Equals(Qlz.Config.SpawnRoadPosition) ? "地表出生点 · SCP-294 已开放" : "SCP-294 已开放";
+                foreach (Player player in Player.ReadyList)
+                    if (!player.IsDummy && !player.HasEffect<CustomPlayerEffects.MouseLock>())
+                        Hints.Show(player, "opening", $"<color=#D8E7DF>{notice}</color>", 106f, 24, Config.SpawnBroadcastDuration);
+            });
+            machine = spawned;
+        }
         catch (Exception ex)
         {
             Logger.Error("[SCP-294?] Machine spawn failed: " + ex);
             return;
         }
 
-        cabinetAudio = CabinetAudio.Start(machine.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
-        if (Config.SpawnBroadcastDuration > 0)
-        {
-            string notice = position.Equals(Qlz.Config.SpawnRoadPosition) ? "地表出生点 · SCP-294 已开放" : "SCP-294 已开放";
-            foreach (Player player in Player.ReadyList)
-                if (!player.IsDummy && !player.HasEffect<CustomPlayerEffects.MouseLock>())
-                    Hints.Show(player, "opening", $"<color=#D8E7DF>{notice}</color>", 106f, 24, Config.SpawnBroadcastDuration);
-        }
-
-        Logger.Info($"[SCP-294?] Custom machine spawned at {machine.Position} scale={Config.MachineScale}, static toys={machine.ToyCount}.");
+        Logger.Info($"[SCP-294?] Custom machine spawning at {machine.Position} scale={Config.MachineScale}, static toys={machine.ToyCount}.");
     }
 
     private void ClearMachine()

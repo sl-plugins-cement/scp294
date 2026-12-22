@@ -125,7 +125,7 @@ dotnet run --project tests/WeaponAmmo67/WeaponAmmo67.csproj -c Release
 dotnet run --project tests/AudioFollow/AudioFollow.csproj -c Release
 ```
 
-The quota check compares the `config.yml` template with the operational schema and enumerates the lottery, including disabled and invalid odds. `tests/operational-config.ps1` (Windows PowerShell, after a Release build) loads the server's own YAML codec to check the template, blank defaults, a full pre-refactor config and sparse overrides. Command checks cover permissions, targeting, native bottle aliases and rejection before mutation. Other checks use native interface contracts for HUD, ammunition/timelines and audio. Real input, networking, rendering and sound require the isolated offline client runner: `tests/custom-model.ps1` covers the model, quota and cleanup.
+The quota check compares the `config.yml` template with the operational schema and enumerates the lottery, including disabled and invalid odds. Command checks cover permissions, targeting, native bottle aliases and rejection before mutation. Other checks use native interface contracts for HUD, ammunition/timelines and audio. Real input, networking, rendering and sound are verified by an admin walkthrough on a lab server.
 
 
 Sunshine is the ninth member of the regular lottery, not an event-only pre-roll.
