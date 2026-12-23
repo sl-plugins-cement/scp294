@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Delay Compound V's backlash while spawn protection is active, then run it once in full. Its effects were previously refused by the game and lost.
 - Keep drink 67 away from weapons without reserve ammo: the 3-X and its custom variants, such as the GOC one, keep their charges instead of being filled to 67 and cut to five on expiry.
 - Collapse the 36 individual keyboard keycap `TextToy` canvases into 4 monospaced row `TextToy`s (`<mspace=22.46>`), cutting total `TextToy` canvases from 41 to 9 (-78%) with unchanged visual alignment.
 - Stream the machine's 157 non-structural trim primitives (12 per 0.05 s tick) and 9 `TextToy` labels (1 per 0.05 s tick) after spawning the collision box, core shell panels and interaction target synchronously on frame 0 (~1.15 s total), and delay cabinet music and the spawn broadcast until streaming finishes. Cancels cleanly mid-stream if shattered or disposed. Cuts client `scp294-spawn` peak frame time from 102.5 ms to 50.5 ms and raises 1% low from 17.5 to 32.3 FPS on the full SR1 plugin stack.

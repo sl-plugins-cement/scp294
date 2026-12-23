@@ -84,6 +84,7 @@ public sealed class QlzPlugin : Plugin
         public bool JiahaoFallbackEffects;
         public AhpProcess? Ahp;
         public bool AheadDebuffApplied;
+        public bool BacklashHeld;
         public int LifeId;
         public readonly Dictionary<CustomPlayerEffects.StatusEffectBase, (byte Intensity, float EndAt)> Effects = new();
     }
@@ -247,6 +248,7 @@ public sealed class QlzPlugin : Plugin
         if (!buffs.TryGetValue(player.PlayerId, out BuffState state) || !player.IsAlive || player.LifeId != state.LifeId)
             return "没有饮料 Buff。";
         if (state.AheadDebuffApplied) return BuffLabel.Timed("遥遥领先（GOC 卡脖子）", state.EndAt - Time.realtimeSinceStartup);
+        if (state.BacklashHeld) return DrinkName(state.Drink) + "（待反噬）";
         string phase = state.Drink == Drink.QiaoLeZi ? (state.QiaoLeZiCardiac ? "（心脏骤停）" : "（加速）") :
             state.Drink == Drink.CompoundV && state.Timeline?.Backlash == true ? "（反噬）" : string.Empty;
         return BuffLabel.Timed(DrinkName(state.Drink), state.EndAt - Time.realtimeSinceStartup) + phase;
@@ -715,6 +717,16 @@ public sealed class QlzPlugin : Plugin
                 if (state.Drink == Drink.SixtySeven && state.EndAt > now)
                     SetAmmoTo67(player, state);
                 state.Music?.Follow(player);
+                // Spawn protection makes the native game refuse the backlash effects, so the phase waits for it to end.
+                // The hold lives in this life's buff state, which death and role changes discard.
+                state.BacklashHeld = state.Drink == Drink.CompoundV &&
+                    CustomPlayerEffects.SpawnProtected.CheckPlayer(player.ReferenceHub) && state.Timeline!.TryHoldBacklash(now);
+                if (state.BacklashHeld)
+                {
+                    state.EndAt = state.Timeline!.EndAt;
+                    UpdateBuffHud(player, state, now);
+                    continue;
+                }
                 if (state.Drink == Drink.CompoundV && state.Timeline!.TryStartBacklash(now, Tuning.CompoundVBacklashDuration))
                 {
                     state.EndAt = state.Timeline.EndAt;
@@ -829,15 +841,15 @@ public sealed class QlzPlugin : Plugin
     private void UpdateBuffHud(Player player, BuffState state, float now)
     {
         if (panel == null) return;
-        string phase = state.AheadDebuffApplied ? "（反噬）" :
+        string phase = state.AheadDebuffApplied ? "（反噬）" : state.BacklashHeld ? "（待反噬）" :
             state.Drink == Drink.QiaoLeZi ? (state.QiaoLeZiCardiac ? "（心脏骤停）" : "（加速）") :
             state.Drink == Drink.CompoundV && state.Timeline?.Backlash == true ? "（反噬）" : string.Empty;
-        string? ammo = player.CurrentItem is FirearmItem firearm && state.VirtualMagazines.TryGetValue(firearm.Serial, out VirtualMagazine magazine)
-            ? $"67 弹匣 {magazine.Remaining} / 67" : null;
+        string? detail = player.CurrentItem is FirearmItem firearm && state.VirtualMagazines.TryGetValue(firearm.Serial, out VirtualMagazine magazine)
+            ? $"67 弹匣 {magazine.Remaining} / 67" : state.BacklashHeld ? "出生保护结束后开始反噬" : null;
         panel.ShowStatus(player, "drink", new BuffSystem.BuffStatusRow
         {
             Label = DrinkName(state.Drink) + phase, Color = "#FFD447",
-            Seconds = Math.Max(0f, state.EndAt - now), Detail = ammo,
+            Seconds = state.BacklashHeld ? null : Math.Max(0f, state.EndAt - now), Detail = detail,
         }, out _);
     }
     private void ClearBuffHud(Player player) => panel?.ClearStatus(player, "drink");
