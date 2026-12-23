@@ -18,7 +18,7 @@ Drop chances are fixed in code: each drink except Sunshine has an equal 12.5%, a
 | Sunshine (`sunshine`) | 0% | A tracked ReinforcementsSystem drink, available in ordinary rounds too: 70% grants healing, stamina, AHP and sun resistance; 30% converts the drinker into hungry flesh, subject to the population cap. |
 | Ahead (`ahead`) | 12.5% | +20% movement speed and +5% firearm damage for 120 seconds; then 60 seconds of 20% slowness and 80% of original maximum HP. Restores maximum HP without healing. |
 | QiaoLeZi (`qlz`) | 12.5% | 50% chance of +100% movement speed for 120 seconds; otherwise native cardiac arrest for 6 seconds. Native supported medicine can treat it. |
-| 67 (`67`) | 12.5% | 67 HP and maximum HP, 67 non-decaying AHP, 67 Hume shield and 67-round firearm magazines for 67 seconds. Revolvers use a virtual 67-shot magazine with native six-chamber UI; energy weapons retain native capacity. Reloading refills 67 rounds. |
+| 67 (`67`) | 12.5% | 67 HP and maximum HP, 67 non-decaying AHP, 67 Hume shield and 67-round firearm magazines for 67 seconds. Revolvers use a virtual 67-shot magazine with native six-chamber UI; weapons without reserve ammo, such as every 3-X variant, keep their own charges. Reloading refills 67 rounds. |
 | Vodka (`vodka`) | 12.5% | Scale `(1.15, 0.8, 1.15)`, 200 HP, 150 non-decaying AHP, 10% slowness and 7.5% damage reduction for 240 seconds. |
 | Compound V (`v`) | 12.5% | +255% movement speed for 15 seconds; then 30 seconds of native Burned, 50% slowness and Concussed. |
 | Meteor (`meteor`) | 12.5% | Three native SCP-207 stacks and +150% movement speed. Stopping for over 0.1 seconds or reaching 20 seconds triggers a native HE explosion and kills the holder. Blocks item switching, dropping and use. |

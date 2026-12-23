@@ -580,6 +580,11 @@ public sealed class QlzPlugin : Plugin
             Hints.Show(player, "global-message", text, 370f, 25, duration);
     }
 
+    // Weapons without reserve ammo (every 3-X, including custom variants) carry a fixed charge budget that their
+    // owner sets, so the drink neither refills nor later clamps it.
+    private bool FillsTo67(Player player, FirearmItem firearm) =>
+        firearm.AmmoType != ItemType.None && !forces.IsLacunaEscapeRevolver(player, firearm);
+
     private void SetAmmoTo67(Player player, BuffState state)
     {
         foreach (Item item in player.Items)
@@ -587,11 +592,11 @@ public sealed class QlzPlugin : Plugin
             if (item is FirearmItem firearm)
             {
                 if (state.ModifiedWeapons.Contains(firearm.Serial)) continue;
-                if (forces.IsLacunaEscapeRevolver(player, firearm)) continue;
+                if (!FillsTo67(player, firearm)) continue;
                 if (!WeaponAmmo67.TryFill(firearm)) continue;
                 state.ModifiedWeapons.Add(firearm.Serial);
                 if (WeaponAmmo67.UsesVirtualMagazine(firearm)) state.VirtualMagazines[firearm.Serial] = new VirtualMagazine();
-                if (firearm.AmmoType != ItemType.None) player.SetAmmo(firearm.AmmoType, 67);
+                player.SetAmmo(firearm.AmmoType, 67);
             }
         }
     }
@@ -600,7 +605,7 @@ public sealed class QlzPlugin : Plugin
     {
         if (buffs.TryGetValue(ev.Player.PlayerId, out BuffState state) && state.Drink == Drink.SixtySeven &&
             state.EndAt > Time.realtimeSinceStartup && ev.FirearmItem != null &&
-            !forces.IsLacunaEscapeRevolver(ev.Player, ev.FirearmItem))
+            FillsTo67(ev.Player, ev.FirearmItem))
         {
             // LabAPI raises ReloadedWeapon before clearing the native reload flag.
             if (WeaponAmmo67.TryFill(ev.FirearmItem, reloadCompleted: true))
@@ -612,7 +617,7 @@ public sealed class QlzPlugin : Plugin
                         state.VirtualMagazines[ev.FirearmItem.Serial] = magazine = new VirtualMagazine();
                     magazine.Reload();
                 }
-                if (ev.FirearmItem.AmmoType != ItemType.None) ev.Player.SetAmmo(ev.FirearmItem.AmmoType, 67);
+                ev.Player.SetAmmo(ev.FirearmItem.AmmoType, 67);
             }
         }
     }
