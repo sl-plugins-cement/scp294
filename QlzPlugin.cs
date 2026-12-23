@@ -824,7 +824,9 @@ public sealed class QlzPlugin : Plugin
     };
     private static string MeteorWarning(float duration) =>
         $"停下超过 {Seconds(Tuning.MeteorStillSeconds)} 秒，或满 {Seconds(duration)} 秒，你就会爆炸身亡";
-    private static string Seconds(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    // The client draws digits in a thinner font than the Chinese around them, so red ones vanish on light floors.
+    private static string Seconds(float value) =>
+        $"<color=#FFFFFF><b>{value.ToString("0.##", CultureInfo.InvariantCulture)}</b></color>";
     // Personal notices share BuffSystem's centre lane with every other buff source.
     private void Notice(Player player, string text, float? duration = null) =>
         panel?.Notify(player, text, Math.Max(0.5f, duration ?? Config.HintMessageDuration));
