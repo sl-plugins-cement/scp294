@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Warn on Meteor's held bottle, before drinking, that stopping or running out of time is fatal. The held and drinking texts now state the built-in limits instead of a wrong one second.
+- Delay Compound V's backlash while spawn protection is active, then run it once in full. Its effects were previously refused by the game and lost.
+- Keep drink 67 away from weapons without reserve ammo: the 3-X and its custom variants, such as the GOC one, keep their charges instead of being filled to 67 and cut to five on expiry.
 - Collapse the 36 individual keyboard keycap `TextToy` canvases into 4 monospaced row `TextToy`s (`<mspace=22.46>`), cutting total `TextToy` canvases from 40 to 8 (-80%) with unchanged visual alignment.
 - Stream the machine's 156 non-structural trim primitives (12 per 0.05 s tick) and 8 `TextToy` labels (1 per 0.05 s tick) after spawning the collision box, core shell panels and interaction target synchronously on frame 0 (~1.15 s total), and delay cabinet music and the opening notice until streaming finishes. Cancels cleanly mid-stream if shattered or disposed. Cuts client `scp294-spawn` peak frame time from 102.5 ms to 50.5 ms and raises 1% low from 17.5 to 32.3 FPS on the full SR1 plugin stack.
 - Keep gameplay in code and load only operational overrides from `config.yml`: placement, music, cooldown, automatic spawn, force bans, hint timing and the Jiahao music path. The nine drop chances, two branch chances, speed boosts, damage and slowness percentages and every duration are built in with unchanged values, so a deployed DLL carries each drink and its numbers together. Existing files are read in place and never rewritten; the removed keys are ignored. A missing file gets a blank template, and an unreadable one disables the plugin. `jiahao_abilities_duration` (0 skipped the ability loan) is no longer a setting.
