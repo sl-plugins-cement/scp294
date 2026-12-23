@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Warn on Meteor's held bottle, before drinking, that stopping or running out of time is fatal. The held and drinking texts now state the built-in limits instead of a wrong one second.
 - Delay Compound V's backlash while spawn protection is active, then run it once in full. Its effects were previously refused by the game and lost.
 - Keep drink 67 away from weapons without reserve ammo: the 3-X and its custom variants, such as the GOC one, keep their charges instead of being filled to 67 and cut to five on expiry.
 - Collapse the 36 individual keyboard keycap `TextToy` canvases into 4 monospaced row `TextToy`s (`<mspace=22.46>`), cutting total `TextToy` canvases from 41 to 9 (-78%) with unchanged visual alignment.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.IO;
 using LabApi.Events.Arguments.PlayerEvents;
@@ -543,7 +544,7 @@ public sealed class QlzPlugin : Plugin
         player.EnableEffect<CustomPlayerEffects.Scp207>(3, duration, false);
         player.EnableEffect<CustomPlayerEffects.MovementBoost>(Tuning.MeteorSpeedBoostPercent, duration, false);
         state.Motion = new MeteorMotion(Time.realtimeSinceStartup);
-        Notice(player, "<color=#FFB766>美味流星，出发！停下一秒就会燃尽。</color>");
+        Notice(player, $"<color=#FFB766>美味流星，出发！</color>\n<color=#FF7777>{MeteorWarning(duration)}</color>");
     }
 
     private string MusicPath => Path.IsPathRooted(Config.JiahaoMusicPath) ? Config.JiahaoMusicPath :
@@ -821,6 +822,9 @@ public sealed class QlzPlugin : Plugin
         Drink.Jiahao => "凡人的身躯，能驾驭这份力量吗？",
         _ => throw new ArgumentOutOfRangeException(nameof(drink)),
     };
+    private static string MeteorWarning(float duration) =>
+        $"停下超过 {Seconds(Tuning.MeteorStillSeconds)} 秒，或满 {Seconds(duration)} 秒，你就会爆炸身亡";
+    private static string Seconds(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
     // Personal notices share BuffSystem's centre lane with every other buff source.
     private void Notice(Player player, string text, float? duration = null) =>
         panel?.Notify(player, text, Math.Max(0.5f, duration ?? Config.HintMessageDuration));
@@ -832,6 +836,9 @@ public sealed class QlzPlugin : Plugin
         float y = Config.ItemHintY;
         Hints.Show(player, "item-name", $"<color=#FFD447>{DrinkName(drink)}</color>", y, 26, 0f);
         Hints.Show(player, "item-intro", $"<color=#C8D3E0>{DrinkIntro(drink)}</color>", y + 38f, 22, 0f);
+        if (drink == Drink.Meteor)
+            Hints.Show(player, "item-detail", $"<color=#FF7777>饮用后{MeteorWarning(Tuning.MeteorDuration)}</color>", y + 72f, 22, 0f);
+        else Hints.Remove(player, "item-detail");
     }
     private static void ClearItemHud(Player player)
     {
