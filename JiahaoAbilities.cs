@@ -2,11 +2,10 @@ using System;
 using System.Linq;
 using System.Reflection;
 using LabApi.Features.Wrappers;
-using LabApi.Loader;
 
 namespace Qlz;
 
-/// <summary>Optional Jiahao plugin lookup; without that plugin the drink keeps its own effects only.</summary>
+/// <summary>Optional Jiahao role, in its own DLL or a part of Star River's; without it the drink keeps its own effects only.</summary>
 internal static class JiahaoAbilities
 {
     /// <summary>
@@ -18,8 +17,8 @@ internal static class JiahaoAbilities
     {
         playing = false;
         if (!(seconds >= 1f)) return false;
-        Type? plugin = PluginLoader.EnabledPlugins
-            .FirstOrDefault(p => p.GetType().Assembly.GetName().Name == "Jiahao")?.GetType();
+        Type? plugin = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(assembly => assembly.GetType("Jiahao.JiahaoPlugin", throwOnError: false)).FirstOrDefault(type => type != null);
         MethodInfo? grant = plugin?.GetMethod("TryGrantTemporary", BindingFlags.Public | BindingFlags.Static, null,
             new[] { typeof(Player), typeof(float), typeof(bool), typeof(bool).MakeByRefType() }, null);
         if (grant?.ReturnType != typeof(bool)) return false;
