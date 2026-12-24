@@ -291,9 +291,10 @@ public sealed class QlzPlugin : Plugin
         spawnAt = float.PositiveInfinity;
         machineShattered = false;
         SpawnMachine();
-        if (machine != null) return lease;
-        lease.Dispose();
-        return null;
+        // Physics may not have published the room floor on the round-start frame.
+        // Retry PC15 once, keeping the lease even on failure so the surface timer stays off.
+        if (machine == null) spawnAt = Time.realtimeSinceStartup + 1f;
+        return lease;
     }
 
     private sealed class EventCabinet(QlzPlugin owner, Vector3 position, Quaternion rotation) : IDisposable
@@ -305,6 +306,7 @@ public sealed class QlzPlugin : Plugin
         {
             if (!ReferenceEquals(owner.eventCabinet, this)) return;
             owner.eventCabinet = null;
+            owner.spawnAt = float.PositiveInfinity;
             owner.ClearMachine();
             if (owner.Config.SpawnOnRoundStart && Round.IsRoundInProgress)
                 owner.spawnAt = Time.realtimeSinceStartup +
