@@ -20,7 +20,13 @@ using Logger = LabApi.Features.Console.Logger;
 namespace Qlz;
 
 public sealed class QlzPlugin : Plugin
+#if ROUND_MODE_API
+    , RoundModeApi.ICabinet
+#endif
 {
+#if ROUND_MODE_API
+    private IDisposable? cabinetRegistration;
+#endif
     public static QlzPlugin? Instance { get; private set; }
     public override string Name => "SCP-294？";
     public override string Description => "地表 SCP-294 搞怪饮料机。";
@@ -64,6 +70,7 @@ public sealed class QlzPlugin : Plugin
     private DrinkMachineModel? machine;
     private CabinetAudio? cabinetAudio;
     private bool machineShattered;
+    private EventCabinet? eventCabinet;
     private CoroutineHandle tick;
     private float spawnAt = float.PositiveInfinity;
 
@@ -125,6 +132,9 @@ public sealed class QlzPlugin : Plugin
         ServerEvents.WaitingForPlayers += OnRoundReset;
         tick = Timing.RunCoroutine(Tick());
         JiahaoAudio.Preload(MusicPath);
+#if ROUND_MODE_API
+        cabinetRegistration = RoundModeApi.RoundModes.Provide<RoundModeApi.ICabinet>(this);
+#endif
         if (Config.SpawnOnRoundStart && Round.IsRoundInProgress)
             spawnAt = Time.realtimeSinceStartup + Math.Max(0f, Config.SpawnDelay - (float)Round.Duration.TotalSeconds);
         Logger.Info("[SCP-294?] Loaded. Use scp294 spawn to place the custom coffee machine.");
@@ -132,6 +142,10 @@ public sealed class QlzPlugin : Plugin
 
     public override void Disable()
     {
+#if ROUND_MODE_API
+        cabinetRegistration?.Dispose();
+        cabinetRegistration = null;
+#endif
         Timing.KillCoroutines(tick);
         PlayerEvents.SearchingToy -= OnSearchingToy;
         PlayerEvents.SearchedToy -= OnSearchedToy;
@@ -151,6 +165,7 @@ public sealed class QlzPlugin : Plugin
         ServerEvents.RoundRestarted -= OnRoundReset;
         ServerEvents.WaitingForPlayers -= OnRoundReset;
         forces.Disable();
+        eventCabinet = null;
         ClearMachine();
         spawnAt = float.PositiveInfinity;
         foreach (BuffState state in buffs.Values) state.Music?.Stop();
@@ -178,7 +193,7 @@ public sealed class QlzPlugin : Plugin
     /// </summary>
     public void ShatterCabinets()
     {
-        if (machineShattered) return;
+        if (machineShattered || eventCabinet != null) return;
         machineShattered = true;
         spawnAt = float.PositiveInfinity;
         cabinetAudio?.Dispose();
@@ -260,11 +275,14 @@ public sealed class QlzPlugin : Plugin
     {
         machineShattered = false;
         bottleQuota.Reset();
+        // The event may have placed its cabinet earlier in this same RoundStarted dispatch.
+        if (eventCabinet != null) return;
         ClearMachine();
         spawnAt = Config.SpawnOnRoundStart ? Time.realtimeSinceStartup + Math.Max(0f, Config.SpawnDelay) : float.PositiveInfinity;
     }
     private void OnRoundReset()
     {
+        eventCabinet = null;
         machineShattered = false;
         spawnAt = float.PositiveInfinity;
         foreach (BuffState state in buffs.Values) state.Music?.Stop();
@@ -277,19 +295,53 @@ public sealed class QlzPlugin : Plugin
         bottleQuota.Reset();
     }
 
+#if ROUND_MODE_API
+    // An older owner cannot clear a later round's cabinet.
+    IDisposable? RoundModeApi.ICabinet.Place(Vector3 position, Quaternion rotation)
+    {
+        if (!Config.IsEnabled || eventCabinet != null) return null;
+        var lease = new EventCabinet(this, position, rotation);
+        eventCabinet = lease;
+        spawnAt = float.PositiveInfinity;
+        machineShattered = false;
+        SpawnMachine();
+        // Physics may not have published the room floor on the round-start frame.
+        // Retry once, keeping the lease even on failure so the surface timer stays off.
+        if (machine == null) spawnAt = Time.realtimeSinceStartup + 1f;
+        return lease;
+    }
+
+#endif
+    private sealed class EventCabinet(QlzPlugin owner, Vector3 position, Quaternion rotation) : IDisposable
+    {
+        internal Vector3 Position { get; } = position;
+        internal Quaternion Rotation { get; } = rotation;
+
+        public void Dispose()
+        {
+            if (!ReferenceEquals(owner.eventCabinet, this)) return;
+            owner.eventCabinet = null;
+            owner.spawnAt = float.PositiveInfinity;
+            owner.ClearMachine();
+            if (owner.Config.SpawnOnRoundStart && Round.IsRoundInProgress)
+                owner.spawnAt = Time.realtimeSinceStartup +
+                    Math.Max(0f, owner.Config.SpawnDelay - (float)Round.Duration.TotalSeconds);
+        }
+    }
+
     private void SpawnMachine()
     {
         ClearMachine();
-        Vector3 position = Config.MachinePosition;
+        Vector3 position = eventCabinet?.Position ?? Config.MachinePosition;
         // Preserve custom positions. Migrate only the exact default from the previous Surface.
-        if (position.Equals(new Vector3(63f, 292f, -51f))) position = Qlz.Config.SpawnRoadPosition;
-        Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
+        if (eventCabinet == null && position.Equals(new Vector3(63f, 292f, -51f))) position = Qlz.Config.SpawnRoadPosition;
+        Quaternion rotation = eventCabinet?.Rotation ?? Quaternion.Euler(Config.MachineRotation);
         DrinkMachineModel? spawned = null;
         try
         {
             spawned = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale, () =>
             {
-                if (machineShattered || !ReferenceEquals(machine, spawned) || spawned!.IsDestroyed) return;
+                if (eventCabinet != null || machineShattered || !ReferenceEquals(machine, spawned) || spawned!.IsDestroyed) return;
                 cabinetAudio = CabinetAudio.Start(spawned.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
                 if (Config.SpawnBroadcastDuration == 0) return;
                 string notice = position.Equals(Qlz.Config.SpawnRoadPosition) ? "地表出生点 · SCP-294 已开放" : "SCP-294 已开放";
