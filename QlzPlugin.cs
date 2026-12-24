@@ -64,6 +64,7 @@ public sealed class QlzPlugin : Plugin
     private DrinkMachineModel? machine;
     private CabinetAudio? cabinetAudio;
     private bool machineShattered;
+    private EventCabinet? eventCabinet;
     private CoroutineHandle tick;
     private float spawnAt = float.PositiveInfinity;
 
@@ -151,6 +152,7 @@ public sealed class QlzPlugin : Plugin
         ServerEvents.RoundRestarted -= OnRoundReset;
         ServerEvents.WaitingForPlayers -= OnRoundReset;
         forces.Disable();
+        eventCabinet = null;
         ClearMachine();
         spawnAt = float.PositiveInfinity;
         foreach (BuffState state in buffs.Values) state.Music?.Stop();
@@ -178,7 +180,7 @@ public sealed class QlzPlugin : Plugin
     /// </summary>
     public void ShatterCabinets()
     {
-        if (machineShattered) return;
+        if (machineShattered || eventCabinet != null) return;
         machineShattered = true;
         spawnAt = float.PositiveInfinity;
         cabinetAudio?.Dispose();
@@ -260,11 +262,14 @@ public sealed class QlzPlugin : Plugin
     {
         machineShattered = false;
         bottleQuota.Reset();
+        // The event may have placed its cabinet earlier in this same RoundStarted dispatch.
+        if (eventCabinet != null) return;
         ClearMachine();
         spawnAt = Config.SpawnOnRoundStart ? Time.realtimeSinceStartup + Math.Max(0f, Config.SpawnDelay) : float.PositiveInfinity;
     }
     private void OnRoundReset()
     {
+        eventCabinet = null;
         machineShattered = false;
         spawnAt = float.PositiveInfinity;
         foreach (BuffState state in buffs.Values) state.Music?.Stop();
@@ -277,19 +282,49 @@ public sealed class QlzPlugin : Plugin
         bottleQuota.Reset();
     }
 
+    /// <summary>Optional 5K placement. The lease cannot clear a later round's cabinet.</summary>
+    public IDisposable? PlaceScp5000Cabinet(Vector3 position, Quaternion rotation)
+    {
+        if (!Config.IsEnabled || eventCabinet != null) return null;
+        var lease = new EventCabinet(this, position, rotation);
+        eventCabinet = lease;
+        spawnAt = float.PositiveInfinity;
+        machineShattered = false;
+        SpawnMachine();
+        if (machine != null) return lease;
+        lease.Dispose();
+        return null;
+    }
+
+    private sealed class EventCabinet(QlzPlugin owner, Vector3 position, Quaternion rotation) : IDisposable
+    {
+        internal Vector3 Position { get; } = position;
+        internal Quaternion Rotation { get; } = rotation;
+
+        public void Dispose()
+        {
+            if (!ReferenceEquals(owner.eventCabinet, this)) return;
+            owner.eventCabinet = null;
+            owner.ClearMachine();
+            if (owner.Config.SpawnOnRoundStart && Round.IsRoundInProgress)
+                owner.spawnAt = Time.realtimeSinceStartup +
+                    Math.Max(0f, owner.Config.SpawnDelay - (float)Round.Duration.TotalSeconds);
+        }
+    }
+
     private void SpawnMachine()
     {
         ClearMachine();
-        Vector3 position = Config.MachinePosition;
+        Vector3 position = eventCabinet?.Position ?? Config.MachinePosition;
         // Preserve custom positions. Migrate only the exact default from the previous Surface.
         if (position.Equals(new Vector3(63f, 292f, -51f))) position = Qlz.Config.SpawnRoadPosition;
-        Quaternion rotation = Quaternion.Euler(Config.MachineRotation);
+        Quaternion rotation = eventCabinet?.Rotation ?? Quaternion.Euler(Config.MachineRotation);
         DrinkMachineModel? spawned = null;
         try
         {
             spawned = DrinkMachineModel.Spawn(position, rotation, Config.MachineScale, () =>
             {
-                if (machineShattered || !ReferenceEquals(machine, spawned) || spawned!.IsDestroyed) return;
+                if (eventCabinet != null || machineShattered || !ReferenceEquals(machine, spawned) || spawned!.IsDestroyed) return;
                 cabinetAudio = CabinetAudio.Start(spawned.SpeakerPosition, Config.MachineMusicRadius, Config.MachineMusicVolume);
                 if (Config.SpawnBroadcastDuration == 0) return;
                 string notice = position.Equals(Qlz.Config.SpawnRoadPosition) ? "地表出生点 · SCP-294 已开放" : "SCP-294 已开放";
