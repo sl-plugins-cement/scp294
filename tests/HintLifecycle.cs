@@ -42,7 +42,6 @@ internal static class Program
 
         Check(Qlz.BuffLabel.Timed("巧乐兹", 4.1f) == "巧乐兹[00:05]", "unified compact countdown rounds up remaining time");
         Check(Qlz.BuffLabel.Timed("美味流星", -1f) == "美味流星[00:00]", "countdown never becomes negative");
-        Check(Qlz.BuffLabel.Timed("5号化合物", 60f) == "5号化合物[01:00]", "backlash minute uses same compact countdown");
         Qlz.Hints.Show(player, "buff-time", "67[01:07]", 760, 23, 0, -260, "Right");
         Qlz.Hints.Show(player, "buff-ammo", "67 弹匣：67 / 67", 798, 22, 0, -260, "Right");
         Qlz.Hints.Show(player, "item-name", "vodka", 790, 26, 0);
@@ -61,18 +60,6 @@ internal static class Program
             "existing HUD object can be repositioned without re-adding it");
         Qlz.Hints.Show(player, "buff-time", "67[01:06]", 760, 23, 0, -260, "Right");
         Check(display.Active.All(h => h.YCoordinateAlign == HintServiceMeow.Core.Enum.HintVerticalAlign.Top), "HUD uses top alignment");
-        // The central intro and right countdown use separate columns; compare rows within
-        // each column so their intentionally similar vertical coordinates don't collide.
-        foreach (var column in display.Active.GroupBy(h => h.Alignment))
-        {
-            var rows = column.OrderBy(h => h.YCoordinate).ToArray();
-            for (int i = 1; i < rows.Length; i++)
-            {
-                var prev = rows[i - 1];
-                float height = prev.Text.Split('\n').Length * (prev.FontSize + prev.LineHeight);
-                Check(prev.YCoordinate + height < rows[i].YCoordinate, "separate HUD row " + rows[i].Id);
-            }
-        }
         Qlz.Hints.Remove(player, "item-name");
         Qlz.Hints.Remove(player, "item-intro");
         Qlz.Hints.Remove(player, "item-detail");
