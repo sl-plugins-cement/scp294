@@ -147,7 +147,8 @@ namespace Qlz.Model
             {
                 if (viewer.ConnectionToClient is not { isReady: true } connection ||
                     Observes(trim[trim.Count - 1], connection) || !Observes(root!, connection) ||
-                    !CabinetAudio.InRange(viewer, Position, DetailRadius)) continue;
+                    // A fresh role can pass through its default spawn before being placed underground.
+                    !CabinetAudio.InRange(viewer, Position, DetailRadius, minRoleAge: .75f)) continue;
 
                 int start = firstDetail, end = trim.Count;
                 while (start < end)

@@ -99,12 +99,12 @@ internal sealed class CabinetAudio : IDisposable
                InRange(player, speaker.Position, speaker.MaxDistance);
     }
 
-    internal static bool InRange(Player player, Vector3 position, float radius)
+    internal static bool InRange(Player player, Vector3 position, float radius, float minRoleAge = 0f)
     {
         if (player.IsHost || player.IsDummy || player.ConnectionToClient == null || !player.IsPlayer || !player.IsReady) return false;
         // The spectator camera follows its selected actor, not the spectator's server transform.
         Player? viewpoint = player.IsAlive ? player : player.CurrentlySpectating;
-        if (viewpoint?.IsAlive != true) return false;
+        if (viewpoint?.IsAlive != true || (minRoleAge > 0f && viewpoint.RoleBase.ActiveTime < minRoleAge)) return false;
         Vector3 camera = viewpoint.RoleBase is ICameraController controller ? controller.CameraPosition : viewpoint.Camera.position;
         // SCP-079's role camera pose is updated client-side; use its server-synced selected camera.
         if (viewpoint.RoleBase is Scp079Role scp079)
