@@ -95,8 +95,13 @@ internal sealed class CabinetAudio : IDisposable
 
     internal bool CanHear(Player player)
     {
-        if (disposed || speaker.IsDestroyed || speaker.Volume <= 0f || player.IsHost || player.IsDummy ||
-            player.ConnectionToClient == null || !player.IsPlayer || !player.IsReady) return false;
+        return !disposed && !speaker.IsDestroyed && speaker.Volume > 0f &&
+               InRange(player, speaker.Position, speaker.MaxDistance);
+    }
+
+    internal static bool InRange(Player player, Vector3 position, float radius)
+    {
+        if (player.IsHost || player.IsDummy || player.ConnectionToClient == null || !player.IsPlayer || !player.IsReady) return false;
         // The spectator camera follows its selected actor, not the spectator's server transform.
         Player? viewpoint = player.IsAlive ? player : player.CurrentlySpectating;
         if (viewpoint?.IsAlive != true) return false;
@@ -107,7 +112,7 @@ internal sealed class CabinetAudio : IDisposable
             if (!scp079.SubroutineModule.TryGetSubroutine<Scp079CurrentCameraSync>(out var sync) || !sync.TryGetCurrentCamera(out var selected)) return false;
             camera = selected.CameraPosition;
         }
-        return (camera - speaker.Position).sqrMagnitude < speaker.MaxDistance * speaker.MaxDistance;
+        return (camera - position).sqrMagnitude < radius * radius;
     }
 
     private IEnumerator<float> Transmit()

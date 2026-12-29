@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using MEC;
+using Mirror;
 using PrimitiveFlags = AdminToys.PrimitiveFlags;
 using InvisibleInteractableToy = AdminToys.InvisibleInteractableToy;
 using LabApi.Features.Wrappers;
@@ -12,8 +14,15 @@ namespace Qlz.Model
     {
         private const int PrimitivesPerStreamTick = 12;
         private const float StreamTickSeconds = 0.05f;
+        private const float DetailRadius = 120f;
+        private static readonly Action<NetworkIdentity, NetworkConnectionToClient> Show =
+            (Action<NetworkIdentity, NetworkConnectionToClient>)(typeof(NetworkIdentity)
+                .GetMethod("AddObserver", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new MissingMethodException("Mirror.NetworkIdentity.AddObserver"))
+                .CreateDelegate(typeof(Action<NetworkIdentity, NetworkConnectionToClient>));
         private PrimitiveObjectToy? root;
         private readonly List<AdminToy> trim = new();
+        private int firstDetail;
         private readonly List<(PrimitiveObjectToy Toy, Vector3 Start, Quaternion Rotation, Vector3 End, Quaternion EndRotation)> panels = new();
         private CoroutineHandle stream;
         private CoroutineHandle collapse;
@@ -71,19 +80,21 @@ namespace Qlz.Model
                 model.Target.IsStatic = true;
                 model.Target.Spawn();
 
+                model.firstDetail = model.trim.Count;
                 model.stream = Timing.RunCoroutine(model.StreamDetails(deferredParts, onReady));
                 return model;
             }
             catch { model.Dispose(); throw; }
         }
 
-        private void SpawnPart(DrinkMachineGeometry.Part part)
+        private void SpawnPart(DrinkMachineGeometry.Part part, bool detail = false)
         {
             PrimitiveObjectToy toy = PrimitiveObjectToy.Create(part.Position, Quaternion.Euler(part.Rotation), part.Scale, root!.Transform, false);
             toy.Type = part.Type;
             toy.Color = part.Color;
             toy.Flags = (part.Visible ? PrimitiveFlags.Visible : PrimitiveFlags.None) | (part.Collidable ? PrimitiveFlags.Collidable : PrimitiveFlags.None);
             toy.IsStatic = true;
+            if (detail) toy.Base.netIdentity.visible = Visibility.ForceHidden;
             toy.Spawn();
             if (WreckLayout.TryGetValue(part.Name, out var wreck))
                 panels.Add((toy, part.Position, Quaternion.Euler(part.Rotation), wreck.End, Quaternion.Euler(wreck.Angles)));
@@ -100,7 +111,8 @@ namespace Qlz.Model
                 if (disposed || shattered || IsDestroyed) yield break;
                 int end = Math.Min(index + PrimitivesPerStreamTick, deferredParts.Count);
                 for (; index < end; index++)
-                    SpawnPart(deferredParts[index]);
+                    SpawnPart(deferredParts[index], detail: true);
+                DeliverDetails();
             }
 
             // Spawn one TextToy canvas per tick so low-FPS clients never rebuild multiple world-space TMP canvases in one frame.
@@ -112,13 +124,56 @@ namespace Qlz.Model
                 text.DisplaySize = new Vector2(label.Units, 40f);
                 text.TextFormat = "<align=center><size=" + label.FontSize + ">" + label.Text + "</size></align>";
                 text.IsStatic = true;
+                text.Base.netIdentity.visible = Visibility.ForceHidden;
                 text.Spawn();
                 trim.Add(text);
+                DeliverDetails();
             }
 
             if (!disposed && !shattered && !IsDestroyed)
                 onReady?.Invoke();
+
+            while (!disposed && !shattered && !IsDestroyed)
+                yield return Timing.WaitForSeconds(DeliverDetails() ? StreamTickSeconds : .25f);
         }
+
+        // Trim is static and always delivered in list order. Mirror already tracks each connection's
+        // prefix, including disconnect cleanup. Keep delivered scenery to avoid another load on return.
+        private bool DeliverDetails()
+        {
+            if (firstDetail == trim.Count) return false;
+            bool more = false;
+            foreach (Player viewer in Player.ReadyList)
+            {
+                if (viewer.ConnectionToClient is not { isReady: true } connection ||
+                    Observes(trim[trim.Count - 1], connection) || !Observes(root!, connection) ||
+                    !CabinetAudio.InRange(viewer, Position, DetailRadius)) continue;
+
+                int start = firstDetail, end = trim.Count;
+                while (start < end)
+                {
+                    int mid = (start + end) / 2;
+                    if (Observes(trim[mid], connection)) start = mid + 1;
+                    else end = mid;
+                }
+
+                int limit = Math.Min(trim.Count, start + PrimitivesPerStreamTick);
+                int next = start;
+                while (next < limit)
+                {
+                    AdminToy part = trim[next];
+                    if (part is TextToy && next != start) break;
+                    Show(part.Base.netIdentity, connection);
+                    next++;
+                    if (part is TextToy) break;
+                }
+                more |= next < trim.Count;
+            }
+            return more;
+        }
+
+        private static bool Observes(AdminToy toy, NetworkConnectionToClient connection) =>
+            toy.Base.netIdentity.observers.TryGetValue(connection.connectionId, out var current) && current == connection;
 
         internal void Shatter()
         {
