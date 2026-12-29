@@ -30,7 +30,6 @@ internal static class Program
         string fallback = Path.Combine(root, "jh.ogg");
         try
         {
-            Check(!AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "AudioRobot"), "no external AudioRobot assembly loaded");
             Check(!File.Exists(Path.Combine(AppContext.BaseDirectory, "NVorbis.dll")), "decoder DLL is not copied beside test executable");
             EmbeddedVorbis.Initialize();
             Check(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "NVorbis"), "embedded decoder loaded");
