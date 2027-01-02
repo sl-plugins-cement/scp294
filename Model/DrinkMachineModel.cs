@@ -118,9 +118,10 @@ namespace Qlz.Model
             {
                 if (player.IsHost || player.RoleBase is not IFpcRole fpc) continue;
                 CharacterController body = fpc.FpcModule.CharController;
-                Vector3 local = toLocal * (body.transform.position + body.center - root.Position) - centre;
+                Transform scaled = body.transform;
+                Vector3 local = toLocal * (scaled.TransformPoint(body.center) - root.Position) - centre;
                 if (Mathf.Abs(local.x) > size.x * .5f || Mathf.Abs(local.z) > size.z * .5f ||
-                    Mathf.Abs(local.y) >= (size.y + body.height) * .5f) continue;
+                    Mathf.Abs(local.y) >= (size.y + body.height * scaled.lossyScale.y) * .5f) continue;
                 occupied = true;
 
                 ReferenceHub hub = player.ReferenceHub;

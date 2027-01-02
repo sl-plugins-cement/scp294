@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Crush whoever stands where the machine appears, with the game's own crush death. The game used to push them through the wall behind it, where they stayed stuck. Players beside or in front are only pushed clear, and spawn protection and god mode still hold. The machine also no longer spawns on top of a player standing at its exact position.
+- Crush whoever stands where the machine appears, with the game's own crush death. The game used to push them through the wall behind it, where they stayed stuck. The check runs for ten seconds, so a zombie revived on that spot is crushed too. Players beside it, in front or on its roof live, and spawn protection and god mode still hold. The machine also no longer spawns on top of a player standing at its exact position.
 - Warn on Meteor's held bottle, before drinking, that stopping or running out of time is fatal. The held and drinking texts now state the built-in limits instead of a wrong one second.
 - Delay Compound V's backlash while spawn protection is active, then run it once in full. Its effects were previously refused by the game and lost.
 - Keep drink 67 away from weapons without reserve ammo: the 3-X and its custom variants, such as the GOC one, keep their charges instead of being filled to 67 and cut to five on expiry.
