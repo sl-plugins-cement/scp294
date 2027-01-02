@@ -63,6 +63,12 @@ public sealed class QlzPlugin : Plugin
     private DrinkMachineModel? machine;
     private CabinetAudio? cabinetAudio;
     private bool machineShattered;
+    // Someone the native rules spare, such as a spawn-protected squad member, may still be caught in the new cabinet.
+    private bool machineOccupied;
+    // For this long it is checked whoever was there at first: SCP-049's automatic revival puts a zombie back where it died
+    // seconds later.
+    private const float CrushSeconds = 10f;
+    private float crushUntil;
     private CoroutineHandle tick;
     private float spawnAt = float.PositiveInfinity;
 
@@ -291,6 +297,8 @@ public sealed class QlzPlugin : Plugin
                 Server.SendBroadcast("[SCP-294?]已经出现在地表处，快来品尝吧😋", Config.SpawnBroadcastDuration);
             });
             machine = spawned;
+            crushUntil = Time.realtimeSinceStartup + CrushSeconds;
+            machineOccupied = spawned.CrushInside();
         }
         catch (Exception ex)
         {
@@ -698,6 +706,7 @@ public sealed class QlzPlugin : Plugin
                 spawnAt = float.PositiveInfinity;
                 if (Round.IsRoundInProgress) SpawnMachine();
             }
+            if (machineOccupied || now < crushUntil) machineOccupied = machine?.CrushInside() ?? false;
             foreach (Player player in Player.ReadyList)
             {
                 if (!player.IsAlive) { ClearItemHud(player); ClearBuffHud(player); continue; }

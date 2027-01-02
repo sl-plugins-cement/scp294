@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using CustomPlayerEffects;
 using MEC;
 using PrimitiveFlags = AdminToys.PrimitiveFlags;
 using InvisibleInteractableToy = AdminToys.InvisibleInteractableToy;
 using LabApi.Features.Wrappers;
+using PlayerRoles.FirstPersonControl;
 using UnityEngine;
+using Logger = LabApi.Features.Console.Logger;
 
 namespace Qlz.Model
 {
@@ -12,6 +16,9 @@ namespace Qlz.Model
     {
         private const int PrimitivesPerStreamTick = 12;
         private const float StreamTickSeconds = 0.05f;
+        // The player capsule with its skin, and how far behind the cabinet the middle of a pushed-out body ends up (0.42 m).
+        private const float BodyWidth = 0.84f;
+        private const float PushedOut = 0.5f;
         private PrimitiveObjectToy? root;
         private readonly List<AdminToy> trim = new();
         private readonly List<(PrimitiveObjectToy Toy, Vector3 Start, Quaternion Rotation, Vector3 End, Quaternion EndRotation)> panels = new();
@@ -41,8 +48,14 @@ namespace Qlz.Model
         {
             // Keep existing machine_scale: 10 configurations at the authored two-metre size.
             float scale = float.IsNaN(legacyScale) || float.IsInfinity(legacyScale) ? 1f : Mathf.Clamp(legacyScale / 10f, 0.1f, 5f);
-            if (Physics.Raycast(position + Vector3.up * 2f, Vector3.down, out RaycastHit floor, 12f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) position.y = floor.point.y + 0.015f;
+            // The floor, not the head of a player standing there.
+            foreach (RaycastHit floor in Physics.RaycastAll(position + Vector3.up * 2f, Vector3.down, 12f,
+                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).OrderBy(hit => hit.distance))
+            {
+                if (floor.collider.GetComponentInParent<ReferenceHub>() != null) continue;
+                position.y = floor.point.y + 0.015f;
+                break;
+            }
             var model = new DrinkMachineModel();
             try
             {
@@ -75,6 +88,51 @@ namespace Qlz.Model
                 return model;
             }
             catch { model.Dispose(); throw; }
+        }
+
+        /// <summary>
+        /// Crushes whoever stands where the cabinet is, the way the native Chaos car kills a player it runs into
+        /// (<c>PitKiller.OnTriggerEnter</c>). A body that only touches the cabinet is pushed clear and lives.
+        /// </summary>
+        /// <returns>True while a living player is still caught there: one just crushed, or one the native rules spare for now
+        /// (spawn protection, god mode, noclip).</returns>
+        internal bool CrushInside()
+        {
+            if (shattered || IsDestroyed) return false;
+            DrinkMachineGeometry.Part solid = DrinkMachineGeometry.Parts.First(part => part.Collidable);
+            float scale = root!.Scale.x;
+            Vector3 centre = solid.Position * scale, size = solid.Scale * scale;
+            // With a wall closer behind the cabinet than a body is wide, the game pushes whoever was caught into that wall.
+            Vector3 back = root.Rotation * Vector3.forward;
+            if (Physics.RaycastAll(root.Position + root.Rotation * centre, back, size.z * .5f + BodyWidth, FpcStateProcessor.Mask,
+                    QueryTriggerInteraction.Ignore).Any(hit => hit.collider.GetComponentInParent<ReferenceHub>() == null &&
+                                                               hit.collider.GetComponentInParent<AdminToys.AdminToyBase>() == null))
+            {
+                size.z += PushedOut;
+                centre.z += PushedOut * .5f;
+            }
+
+            bool occupied = false;
+            Quaternion toLocal = Quaternion.Inverse(root.Rotation);
+            foreach (Player player in Player.List)
+            {
+                if (player.IsHost || player.RoleBase is not IFpcRole fpc) continue;
+                CharacterController body = fpc.FpcModule.CharController;
+                Transform scaled = body.transform;
+                Vector3 local = toLocal * (scaled.TransformPoint(body.center) - root.Position) - centre;
+                if (Mathf.Abs(local.x) > size.x * .5f || Mathf.Abs(local.z) > size.z * .5f ||
+                    Mathf.Abs(local.y) >= (size.y + body.height * scaled.lossyScale.y) * .5f) continue;
+                occupied = true;
+
+                ReferenceHub hub = player.ReferenceHub;
+                // The effect would wait out spawn protection and then kill the player wherever they had gone.
+                if (!PitDeath.ValidatePlayer(hub) || hub.playerEffectsController.GetEffect<SpawnProtected>().IsEnabled) continue;
+                PitDeath effect = hub.playerEffectsController.GetEffect<PitDeath>();
+                if (effect.IsEnabled) continue;
+                effect.IsEnabled = true;
+                Logger.Info($"[SCP-294?] {player.Nickname} stood where the cabinet appeared: crushed.");
+            }
+            return occupied;
         }
 
         private void SpawnPart(DrinkMachineGeometry.Part part)
